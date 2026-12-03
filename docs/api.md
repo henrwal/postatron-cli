@@ -971,7 +971,7 @@ It runs the platform's own sign-in, puts the account in the customer's profile, 
 From then on the account is one of yours: post to it with `POST /v1/posts` and its `account_ids`, or with `platforms` and the customer's `profile`.
 
 The page is Postatron's, not white-label: it carries Postatron's name, and the platforms' screens ask the customer to allow Postatron.
-It uses Postatron's own platform apps, so Instagram, Facebook and Threads (waiting on Meta's App Review) and TikTok (waiting on TikTok's app review and Direct Post audit) work only for people with a role on those apps until the reviews pass.
+It uses Postatron's own platform apps, so a customer can connect any platform those apps are approved for; Pinterest and LinkedIn company Pages still wait on those platforms' wider access.
 For Bluesky the page asks for the customer's handle and an app password, never their main password.
 
 ### A worked example
