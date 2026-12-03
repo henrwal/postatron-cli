@@ -9,9 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"strings"
 	"time"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/henrwal/postatron-cli/apiv1"
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -48,6 +50,25 @@ const (
 	ToolDeleteProfile        = "delete_profile"
 	ToolCreateConnectSession = "create_connect_session"
 	ToolGetConnectSession    = "get_connect_session"
+
+	ToolListAutomations  = "list_automations"
+	ToolCreateAutomation = "create_automation"
+	ToolUpdateAutomation = "update_automation"
+	ToolDeleteAutomation = "delete_automation"
+
+	ToolListInboxPosts    = "list_inbox_posts"
+	ToolListComments      = "list_comments"
+	ToolReplyToComment    = "reply_to_comment"
+	ToolListConversations = "list_conversations"
+	ToolListMessages      = "list_messages"
+	ToolSendMessage       = "send_message"
+
+	ToolListPinterestBoards      = "list_pinterest_boards"
+	ToolCreatePinterestBoard     = "create_pinterest_board"
+	ToolSetDefaultPinterestBoard = "set_default_pinterest_board"
+	ToolGetTikTokCreatorInfo     = "get_tiktok_creator_info"
+	ToolMoveAccount              = "move_account"
+	ToolDisconnectAccount        = "disconnect_account"
 )
 
 // Descriptions, word for word the remote server's.
@@ -74,7 +95,7 @@ const (
 		"it stays live on the platforms and the person has to delete it there, so tell them. A post publishing now, or due within two minutes, cannot be deleted."
 	descUpdatePost = "Change a draft or scheduled post: its text, its time, or the accounts it goes to. Use add_platforms (e.g. [\"instagram\"]) when the person wants a post they already have on another platform too, " +
 		"rather than a second create_post, so it stays one post. A draft (list_posts with status draft) goes out with scheduled_at or publish_now; otherwise it stays a draft. " +
-		"publish_now posts to the person's real accounts at once, so confirm first. X accounts added, or a link added to a post to X, count against the monthly X caps like a new post. Instagram, TikTok and Pinterest need the post to have an image or a video, and Pinterest a board."
+		"queue moves a scheduled post into another queue's next free slot. publish_now posts to the person's real accounts at once, so confirm first. X accounts added, or a link added to a post to X, count against the monthly X caps like a new post. Instagram, TikTok and Pinterest need the post to have an image or a video, and Pinterest a board."
 	descRetryPost = "Send a failed or partial post again to the accounts it failed on. An account it already published to is never posted to twice. " +
 		"Check each failed delivery's error_code (get_post) first: reconnect needs connect_account with that account_id before a retry, rate_limited may need a wait, " +
 		"and media_rejected or validation will fail the same way, since a retry sends the same post. It posts to the person's real accounts, so confirm first. " +
@@ -103,6 +124,33 @@ const (
 		"The link works until an account is connected through it, or it expires (an hour by default). To connect the person's own account, use connect_account instead."
 	descGetConnectSession = "Check a hosted connect link from create_connect_session: pending until an account is connected through it, then connected with that account, or expired. " +
 		"Use it to confirm what a redirect said, since anyone can type a query string."
+
+	descListAutomations = "List comment-to-DM automations: when someone comments a keyword on a post of an Instagram account or Facebook Page, Postatron sends them the reply by private message, once per comment. " +
+		"Each shows its keywords, reply, whether it is on, how many comments matched and how many DMs went out, and limit is how many the plan includes."
+	descCreateAutomation = "Create a comment-to-DM automation on an Instagram account or Facebook Page: anyone who comments one of the keywords on its posts is sent the reply by private message, once per comment, " +
+		"for comments made from now on. It sends real messages to real people, so show the person the keywords and the exact reply and get their yes first. " +
+		"The plan caps how many an account has, paused ones counted; list_automations gives the limit."
+	descUpdateAutomation = "Change an automation's keywords or reply, or switch it on or off (enabled). Anything left out keeps its value. A changed reply goes to people who comment from now on, so confirm the new words with the person."
+	descDeleteAutomation = "Delete an automation. It stops answering comments at once; DMs it already sent stay sent."
+
+	descListInboxPosts = "List recent posts on the connected accounts with their comment counts, read live from the platforms: the way into list_comments. " +
+		"Comments can be read on Instagram, Facebook, Threads and Bluesky; accounts says which accounts could not be read, and why. X is never read."
+	descListComments   = "Read the comments on one post, with their replies, live from the platform. is_own marks comments the account itself wrote."
+	descReplyToComment = "Reply publicly to a comment, or comment on the post, as the account. It is published at once for everyone to see, so show the person the exact reply and get their yes before sending. " +
+		"Works on Instagram, Facebook, Threads and Bluesky."
+	descListConversations = "List direct-message conversations on the connected accounts, newest first, read live: Instagram, Facebook Pages and Bluesky. accounts says which could not be read, and why."
+	descListMessages      = "Read the messages in one conversation, oldest first. from_me marks the account's own messages and automated the ones a Postatron automation sent."
+	descSendMessage       = "Reply in a direct-message conversation as the account. It is delivered at once, so show the person the exact message and get their yes before sending. " +
+		"Instagram and Facebook let a business reply only within 24 hours of the other person's last message."
+
+	descListPinterestBoards      = "List a Pinterest account's boards, read from Pinterest, with the default board marked. Pass a board's name or id to create_post's pinterest.board."
+	descCreatePinterestBoard     = "Create a public board on a Pinterest account. A name the account already has answers with that board. A new board becomes the account's default when it has none."
+	descSetDefaultPinterestBoard = "Choose the board a Pinterest account's Pins are saved to when a post names none."
+	descGetTikTokCreatorInfo     = "What TikTok lets this creator do right now: the privacy levels they may choose, the interactions (comments, duet, stitch) they have turned off, and the longest video they may post. " +
+		"Show these to the person and let them choose before create_post publishes to TikTok directly."
+	descMoveAccount       = "Move a connected account into another profile (brand). A profile holds one account per platform. Queues and scheduled posts follow profiles, so confirm with the person first. Only the account's owner can do this."
+	descDisconnectAccount = "Disconnect a social account from Postatron. Nothing on the platform changes, but posts still scheduled to it will fail when they come due, and connecting it again needs the person to sign in (connect_account). " +
+		"Confirm with the person first. Only the account's owner can do this."
 )
 
 // CreatePostInput is the create_post tool input.
@@ -133,6 +181,7 @@ type UpdatePostInput struct {
 	AddAccountIDs    []string                `json:"add_account_ids,omitempty" jsonschema:"Specific connected account ids to add, from list_accounts."`
 	RemoveAccountIDs []string                `json:"remove_account_ids,omitempty" jsonschema:"Account ids to take off the post. At least one must remain."`
 	Profile          string                  `json:"profile,omitempty" jsonschema:"A profile name or id from list_profiles, saying which brand add_platforms means."`
+	Queue            string                  `json:"queue,omitempty" jsonschema:"A queue name or id from list_queues: moves a scheduled post into that queue's next free slot. Pass it on its own; the queue must be active and in the post's profile."`
 	X                *apiv1.XOptions         `json:"x,omitempty" jsonschema:"Replaces the post's X options as a whole (see create_post); {} clears them."`
 	Instagram        *apiv1.InstagramOptions `json:"instagram,omitempty" jsonschema:"Replaces the post's Instagram options as a whole; {} clears them."`
 	TikTok           *apiv1.TikTokOptions    `json:"tiktok,omitempty" jsonschema:"Replaces the post's TikTok settings as a whole; {} clears them."`
@@ -212,6 +261,101 @@ type CreateConnectSessionInput struct {
 // ConnectSessionIDInput is the get_connect_session tool input.
 type ConnectSessionIDInput struct {
 	SessionID string `json:"session_id" jsonschema:"The id from create_connect_session."`
+}
+
+// CreateAutomationInput is the create_automation tool input.
+type CreateAutomationInput struct {
+	AccountID string   `json:"account_id" jsonschema:"The Instagram account or Facebook Page to watch, from list_accounts."`
+	Keywords  []string `json:"keywords" jsonschema:"1 to 10 keywords, each up to 80 characters, matched anywhere in a comment, ignoring case, e.g. [\"PRICE\", \"link\"]."`
+	Reply     string   `json:"reply" jsonschema:"The private message to send, up to 900 characters, in the person's own words."`
+	Paused    bool     `json:"paused,omitempty" jsonschema:"true creates it switched off."`
+}
+
+// UpdateAutomationInput is the update_automation tool input.
+type UpdateAutomationInput struct {
+	AutomationID string   `json:"automation_id" jsonschema:"The automation's id from list_automations."`
+	Keywords     []string `json:"keywords,omitempty" jsonschema:"Replaces the keywords: 1 to 10, each up to 80 characters."`
+	Reply        *string  `json:"reply,omitempty" jsonschema:"Replaces the private message, up to 900 characters."`
+	Enabled      *bool    `json:"enabled,omitempty" jsonschema:"false switches it off, true on."`
+}
+
+// AutomationIDInput is the delete_automation tool input.
+type AutomationIDInput struct {
+	AutomationID string `json:"automation_id" jsonschema:"The automation's id from list_automations."`
+}
+
+// ListInboxPostsInput is the list_inbox_posts tool input.
+type ListInboxPostsInput struct {
+	AccountID string `json:"account_id,omitempty" jsonschema:"Only this account, from list_accounts."`
+	Platform  string `json:"platform,omitempty" jsonschema:"Only this platform, e.g. instagram."`
+	Range     string `json:"range,omitempty" jsonschema:"7d, 30d (default) or 90d."`
+}
+
+// ListCommentsInput is the list_comments tool input.
+type ListCommentsInput struct {
+	AccountID string `json:"account_id" jsonschema:"The account the post is on, from list_inbox_posts."`
+	PostID    string `json:"post_id" jsonschema:"The post's id from list_inbox_posts (the platform's id, not a Postatron post id)."`
+}
+
+// ReplyToCommentInput is the reply_to_comment tool input.
+type ReplyToCommentInput struct {
+	AccountID string `json:"account_id" jsonschema:"The account the post is on."`
+	PostID    string `json:"post_id" jsonschema:"The post's id from list_inbox_posts."`
+	ParentID  string `json:"parent_id,omitempty" jsonschema:"The comment being answered, from list_comments. Left out, it is a new comment on the post."`
+	Text      string `json:"text" jsonschema:"The reply, in the person's own words."`
+}
+
+// ListConversationsInput is the list_conversations tool input.
+type ListConversationsInput struct {
+	AccountID string `json:"account_id,omitempty" jsonschema:"Only this account, from list_accounts."`
+	Platform  string `json:"platform,omitempty" jsonschema:"Only this platform, e.g. instagram."`
+}
+
+// ListMessagesInput is the list_messages tool input.
+type ListMessagesInput struct {
+	AccountID      string `json:"account_id" jsonschema:"The account, from list_conversations."`
+	ConversationID string `json:"conversation_id" jsonschema:"The conversation's id from list_conversations."`
+}
+
+// SendMessageInput is the send_message tool input.
+type SendMessageInput struct {
+	AccountID      string `json:"account_id" jsonschema:"The account, from list_conversations."`
+	ConversationID string `json:"conversation_id" jsonschema:"The conversation's id from list_conversations."`
+	RecipientID    string `json:"recipient_id,omitempty" jsonschema:"The other person's id (participant.id), when the platform needs it named."`
+	Text           string `json:"text" jsonschema:"The message, in the person's own words."`
+}
+
+// PinterestAccountInput is the list_pinterest_boards tool input.
+type PinterestAccountInput struct {
+	AccountID string `json:"account_id" jsonschema:"The Pinterest account's id from list_accounts."`
+}
+
+// CreatePinterestBoardInput is the create_pinterest_board tool input.
+type CreatePinterestBoardInput struct {
+	AccountID string `json:"account_id" jsonschema:"The Pinterest account's id from list_accounts."`
+	Name      string `json:"name" jsonschema:"The board's name, up to 50 characters."`
+}
+
+// SetDefaultPinterestBoardInput is the set_default_pinterest_board tool input.
+type SetDefaultPinterestBoardInput struct {
+	AccountID string `json:"account_id" jsonschema:"The Pinterest account's id from list_accounts."`
+	Board     string `json:"board" jsonschema:"One of the account's boards, by name or id, from list_pinterest_boards."`
+}
+
+// TikTokAccountInput is the get_tiktok_creator_info tool input.
+type TikTokAccountInput struct {
+	AccountID string `json:"account_id" jsonschema:"The TikTok account's id from list_accounts."`
+}
+
+// MoveAccountInput is the move_account tool input.
+type MoveAccountInput struct {
+	AccountID string `json:"account_id" jsonschema:"The account's id from list_accounts."`
+	Profile   string `json:"profile" jsonschema:"The profile it goes to, by name or id from list_profiles."`
+}
+
+// AccountIDInput is the disconnect_account tool input.
+type AccountIDInput struct {
+	AccountID string `json:"account_id" jsonschema:"The account's id from list_accounts."`
 }
 
 // ListPostsInput is the list_posts tool input.
@@ -503,6 +647,7 @@ func New(ops apiv1.Operations) *mcp.Server {
 				AddAccountIDs:    in.AddAccountIDs,
 				RemoveAccountIDs: in.RemoveAccountIDs,
 				Profile:          in.Profile,
+				Queue:            strings.TrimSpace(in.Queue),
 				PublishNow:       in.PublishNow,
 				X:                in.X,
 				Instagram:        in.Instagram,
@@ -600,7 +745,312 @@ func New(ops apiv1.Operations) *mcp.Server {
 			return nil, out, nil
 		})
 
+	addAutomationTools(server, ops)
+	addInboxTools(server, ops)
+	addAccountTools(server, ops)
 	return server
+}
+
+// addAutomationTools adds the comment-to-DM automation tools.
+func addAutomationTools(server *mcp.Server, ops apiv1.Operations) {
+	mcp.AddTool(server, describe(&mcp.Tool{Name: ToolListAutomations, Description: descListAutomations}),
+		func(ctx context.Context, _ *mcp.CallToolRequest, _ EmptyInput) (*mcp.CallToolResult, *apiv1.AutomationList, error) {
+			out, err := ops.ListAutomations(ctx)
+			if err != nil {
+				return handleError[*apiv1.AutomationList](err)
+			}
+			if out.Data == nil {
+				out.Data = []apiv1.Automation{}
+			}
+			for i := range out.Data {
+				withKeywords(&out.Data[i])
+			}
+			return nil, out, nil
+		})
+
+	mcp.AddTool(server, describe(&mcp.Tool{Name: ToolCreateAutomation, Description: descCreateAutomation}),
+		func(ctx context.Context, _ *mcp.CallToolRequest, in CreateAutomationInput) (*mcp.CallToolResult, *apiv1.Automation, error) {
+			accountID, err := required("account_id", in.AccountID)
+			if err != nil {
+				return nil, nil, err
+			}
+			out, err := ops.CreateAutomation(ctx, apiv1.CreateAutomationRequest{
+				AccountID: accountID, Keywords: in.Keywords, Reply: in.Reply, Paused: in.Paused,
+			})
+			if err != nil {
+				return handleError[*apiv1.Automation](err)
+			}
+			return nil, withKeywords(out), nil
+		})
+
+	mcp.AddTool(server, describe(&mcp.Tool{Name: ToolUpdateAutomation, Description: descUpdateAutomation}),
+		func(ctx context.Context, _ *mcp.CallToolRequest, in UpdateAutomationInput) (*mcp.CallToolResult, *apiv1.Automation, error) {
+			id, err := required("automation_id", in.AutomationID)
+			if err != nil {
+				return nil, nil, err
+			}
+			out, err := ops.UpdateAutomation(ctx, id, apiv1.UpdateAutomationRequest{Keywords: in.Keywords, Reply: in.Reply, Enabled: in.Enabled})
+			if err != nil {
+				return handleError[*apiv1.Automation](err)
+			}
+			return nil, withKeywords(out), nil
+		})
+
+	mcp.AddTool(server, describe(&mcp.Tool{Name: ToolDeleteAutomation, Description: descDeleteAutomation}),
+		func(ctx context.Context, _ *mcp.CallToolRequest, in AutomationIDInput) (*mcp.CallToolResult, *apiv1.DeleteAutomationResponse, error) {
+			id, err := required("automation_id", in.AutomationID)
+			if err != nil {
+				return nil, nil, err
+			}
+			out, err := ops.DeleteAutomation(ctx, id)
+			if err != nil {
+				return handleError[*apiv1.DeleteAutomationResponse](err)
+			}
+			return nil, out, nil
+		})
+}
+
+// addInboxTools adds the tools that read and answer comments and direct
+// messages.
+func addInboxTools(server *mcp.Server, ops apiv1.Operations) {
+	mcp.AddTool(server, describe(&mcp.Tool{Name: ToolListInboxPosts, Description: descListInboxPosts}),
+		func(ctx context.Context, _ *mcp.CallToolRequest, in ListInboxPostsInput) (*mcp.CallToolResult, *apiv1.InboxPostList, error) {
+			out, err := ops.ListInboxPosts(ctx, apiv1.InboxPostsQuery{
+				AccountID: strings.TrimSpace(in.AccountID), Platform: strings.TrimSpace(in.Platform), Range: strings.TrimSpace(in.Range),
+			})
+			if err != nil {
+				return handleError[*apiv1.InboxPostList](err)
+			}
+			if out.Data == nil {
+				out.Data = []apiv1.InboxPost{}
+			}
+			if out.Accounts == nil {
+				out.Accounts = []apiv1.InboxAccount{}
+			}
+			return nil, out, nil
+		})
+
+	mcp.AddTool(server, describe(&mcp.Tool{Name: ToolListComments, Description: descListComments, OutputSchema: commentListSchema}),
+		func(ctx context.Context, _ *mcp.CallToolRequest, in ListCommentsInput) (*mcp.CallToolResult, *apiv1.CommentList, error) {
+			accountID, err := required("account_id", in.AccountID)
+			if err != nil {
+				return nil, nil, err
+			}
+			postID, err := required("post_id", in.PostID)
+			if err != nil {
+				return nil, nil, err
+			}
+			out, err := ops.ListComments(ctx, accountID, postID)
+			if err != nil {
+				return handleError[*apiv1.CommentList](err)
+			}
+			if out.Data == nil {
+				out.Data = []apiv1.Comment{}
+			}
+			return nil, out, nil
+		})
+
+	mcp.AddTool(server, describe(&mcp.Tool{Name: ToolReplyToComment, Description: descReplyToComment, OutputSchema: commentSchema}),
+		func(ctx context.Context, _ *mcp.CallToolRequest, in ReplyToCommentInput) (*mcp.CallToolResult, *apiv1.Comment, error) {
+			accountID, err := required("account_id", in.AccountID)
+			if err != nil {
+				return nil, nil, err
+			}
+			postID, err := required("post_id", in.PostID)
+			if err != nil {
+				return nil, nil, err
+			}
+			out, err := ops.ReplyToComment(ctx, apiv1.ReplyToCommentRequest{
+				AccountID: accountID, PostID: postID, ParentID: strings.TrimSpace(in.ParentID), Text: in.Text,
+			})
+			if err != nil {
+				return handleError[*apiv1.Comment](err)
+			}
+			return nil, out, nil
+		})
+
+	mcp.AddTool(server, describe(&mcp.Tool{Name: ToolListConversations, Description: descListConversations}),
+		func(ctx context.Context, _ *mcp.CallToolRequest, in ListConversationsInput) (*mcp.CallToolResult, *apiv1.ConversationList, error) {
+			out, err := ops.ListConversations(ctx, apiv1.InboxQuery{AccountID: strings.TrimSpace(in.AccountID), Platform: strings.TrimSpace(in.Platform)})
+			if err != nil {
+				return handleError[*apiv1.ConversationList](err)
+			}
+			if out.Data == nil {
+				out.Data = []apiv1.Conversation{}
+			}
+			if out.Accounts == nil {
+				out.Accounts = []apiv1.InboxAccount{}
+			}
+			return nil, out, nil
+		})
+
+	mcp.AddTool(server, describe(&mcp.Tool{Name: ToolListMessages, Description: descListMessages}),
+		func(ctx context.Context, _ *mcp.CallToolRequest, in ListMessagesInput) (*mcp.CallToolResult, *apiv1.MessageList, error) {
+			accountID, err := required("account_id", in.AccountID)
+			if err != nil {
+				return nil, nil, err
+			}
+			conversationID, err := required("conversation_id", in.ConversationID)
+			if err != nil {
+				return nil, nil, err
+			}
+			out, err := ops.ListMessages(ctx, accountID, conversationID)
+			if err != nil {
+				return handleError[*apiv1.MessageList](err)
+			}
+			if out.Data == nil {
+				out.Data = []apiv1.Message{}
+			}
+			return nil, out, nil
+		})
+
+	mcp.AddTool(server, describe(&mcp.Tool{Name: ToolSendMessage, Description: descSendMessage}),
+		func(ctx context.Context, _ *mcp.CallToolRequest, in SendMessageInput) (*mcp.CallToolResult, *apiv1.Message, error) {
+			accountID, err := required("account_id", in.AccountID)
+			if err != nil {
+				return nil, nil, err
+			}
+			conversationID, err := required("conversation_id", in.ConversationID)
+			if err != nil {
+				return nil, nil, err
+			}
+			out, err := ops.SendMessage(ctx, apiv1.SendMessageRequest{
+				AccountID: accountID, ConversationID: conversationID, RecipientID: strings.TrimSpace(in.RecipientID), Text: in.Text,
+			})
+			if err != nil {
+				return handleError[*apiv1.Message](err)
+			}
+			return nil, out, nil
+		})
+}
+
+// addAccountTools adds the tools that act on one connected account: Pinterest
+// boards, TikTok's posting options, moving and disconnecting.
+func addAccountTools(server *mcp.Server, ops apiv1.Operations) {
+	mcp.AddTool(server, describe(&mcp.Tool{Name: ToolListPinterestBoards, Description: descListPinterestBoards}),
+		func(ctx context.Context, _ *mcp.CallToolRequest, in PinterestAccountInput) (*mcp.CallToolResult, *apiv1.PinterestBoardList, error) {
+			accountID, err := required("account_id", in.AccountID)
+			if err != nil {
+				return nil, nil, err
+			}
+			out, err := ops.ListPinterestBoards(ctx, accountID)
+			if err != nil {
+				return handleError[*apiv1.PinterestBoardList](err)
+			}
+			if out.Data == nil {
+				out.Data = []apiv1.PinterestBoard{}
+			}
+			return nil, out, nil
+		})
+
+	mcp.AddTool(server, describe(&mcp.Tool{Name: ToolCreatePinterestBoard, Description: descCreatePinterestBoard}),
+		func(ctx context.Context, _ *mcp.CallToolRequest, in CreatePinterestBoardInput) (*mcp.CallToolResult, *apiv1.CreatePinterestBoardResponse, error) {
+			accountID, err := required("account_id", in.AccountID)
+			if err != nil {
+				return nil, nil, err
+			}
+			out, err := ops.CreatePinterestBoard(ctx, accountID, apiv1.CreatePinterestBoardRequest{Name: strings.TrimSpace(in.Name)})
+			if err != nil {
+				return handleError[*apiv1.CreatePinterestBoardResponse](err)
+			}
+			return nil, out, nil
+		})
+
+	mcp.AddTool(server, describe(&mcp.Tool{Name: ToolSetDefaultPinterestBoard, Description: descSetDefaultPinterestBoard}),
+		func(ctx context.Context, _ *mcp.CallToolRequest, in SetDefaultPinterestBoardInput) (*mcp.CallToolResult, *apiv1.Account, error) {
+			accountID, err := required("account_id", in.AccountID)
+			if err != nil {
+				return nil, nil, err
+			}
+			out, err := ops.SetDefaultPinterestBoard(ctx, accountID, apiv1.SetDefaultBoardRequest{Board: strings.TrimSpace(in.Board)})
+			if err != nil {
+				return handleError[*apiv1.Account](err)
+			}
+			return nil, out, nil
+		})
+
+	mcp.AddTool(server, describe(&mcp.Tool{Name: ToolGetTikTokCreatorInfo, Description: descGetTikTokCreatorInfo}),
+		func(ctx context.Context, _ *mcp.CallToolRequest, in TikTokAccountInput) (*mcp.CallToolResult, *apiv1.TikTokCreatorInfo, error) {
+			accountID, err := required("account_id", in.AccountID)
+			if err != nil {
+				return nil, nil, err
+			}
+			out, err := ops.GetTikTokCreatorInfo(ctx, accountID)
+			if err != nil {
+				return handleError[*apiv1.TikTokCreatorInfo](err)
+			}
+			if out.PrivacyLevelOptions == nil {
+				out.PrivacyLevelOptions = []string{}
+			}
+			return nil, out, nil
+		})
+
+	mcp.AddTool(server, describe(&mcp.Tool{Name: ToolMoveAccount, Description: descMoveAccount}),
+		func(ctx context.Context, _ *mcp.CallToolRequest, in MoveAccountInput) (*mcp.CallToolResult, *apiv1.Account, error) {
+			accountID, err := required("account_id", in.AccountID)
+			if err != nil {
+				return nil, nil, err
+			}
+			out, err := ops.MoveAccount(ctx, accountID, apiv1.MoveAccountRequest{Profile: strings.TrimSpace(in.Profile)})
+			if err != nil {
+				return handleError[*apiv1.Account](err)
+			}
+			return nil, out, nil
+		})
+
+	mcp.AddTool(server, describe(&mcp.Tool{Name: ToolDisconnectAccount, Description: descDisconnectAccount}),
+		func(ctx context.Context, _ *mcp.CallToolRequest, in AccountIDInput) (*mcp.CallToolResult, *apiv1.DisconnectAccountResponse, error) {
+			accountID, err := required("account_id", in.AccountID)
+			if err != nil {
+				return nil, nil, err
+			}
+			out, err := ops.DisconnectAccount(ctx, accountID)
+			if err != nil {
+				return handleError[*apiv1.DisconnectAccountResponse](err)
+			}
+			return nil, out, nil
+		})
+}
+
+// required trims an argument and refuses it empty, naming it as the model
+// sent it.
+func required(name, value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "", fmt.Errorf("%s is required", name)
+	}
+	return value, nil
+}
+
+// withKeywords gives an automation an empty keyword list rather than none,
+// for the same reason as withPlatforms.
+func withKeywords(automation *apiv1.Automation) *apiv1.Automation {
+	if automation != nil && automation.Keywords == nil {
+		automation.Keywords = []string{}
+	}
+	return automation
+}
+
+// A comment holds its replies, and the SDK cannot infer a schema for a type
+// that contains itself, so the comment tools carry one built here: a comment
+// in full, with its replies as objects.
+var commentSchema, commentListSchema = commentSchemas()
+
+func commentSchemas() (*jsonschema.Schema, *jsonschema.Schema) {
+	replies := &jsonschema.Schema{Type: "array", Items: &jsonschema.Schema{Type: "object"}}
+	comment, err := jsonschema.ForType(reflect.TypeFor[apiv1.Comment](), &jsonschema.ForOptions{
+		TypeSchemas: map[reflect.Type]*jsonschema.Schema{reflect.TypeFor[[]apiv1.Comment](): replies},
+	})
+	if err != nil {
+		panic(fmt.Sprintf("comment schema: %v", err))
+	}
+	list, err := jsonschema.ForType(reflect.TypeFor[apiv1.CommentList](), &jsonschema.ForOptions{
+		TypeSchemas: map[reflect.Type]*jsonschema.Schema{reflect.TypeFor[[]apiv1.Comment](): {Type: "array", Items: comment}},
+	})
+	if err != nil {
+		panic(fmt.Sprintf("comment list schema: %v", err))
+	}
+	return comment, list
 }
 
 // toolNotes gives every tool the same title and hints as the remote server,
@@ -640,6 +1090,28 @@ var toolNotes = map[string]mcp.ToolAnnotations{
 	// A link only, as connect_account: nothing changes until someone signs in.
 	ToolCreateConnectSession: {Title: "Create a hosted connect link", DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(true)},
 	ToolGetConnectSession:    readOnly("Check a hosted connect link"),
+
+	ToolListAutomations: readOnly("List DM automations"),
+	// An automation sends real messages to real people.
+	ToolCreateAutomation: destructive("Create a DM automation", false),
+	ToolUpdateAutomation: destructive("Change a DM automation", true),
+	ToolDeleteAutomation: destructive("Delete a DM automation", true),
+
+	ToolListInboxPosts:    readOnly("List posts with comments"),
+	ToolListComments:      readOnly("Read a post's comments"),
+	ToolReplyToComment:    destructive("Reply to a comment", false),
+	ToolListConversations: readOnly("List DM conversations"),
+	ToolListMessages:      readOnly("Read a conversation"),
+	ToolSendMessage:       destructive("Send a direct message", false),
+
+	ToolListPinterestBoards: readOnly("List Pinterest boards"),
+	// A name the account already has answers with that board, so asking twice
+	// makes one board.
+	ToolCreatePinterestBoard:     {Title: "Create a Pinterest board", DestructiveHint: boolPtr(false), IdempotentHint: true, OpenWorldHint: boolPtr(true)},
+	ToolSetDefaultPinterestBoard: {Title: "Set the default Pinterest board", DestructiveHint: boolPtr(true), IdempotentHint: true, OpenWorldHint: boolPtr(false)},
+	ToolGetTikTokCreatorInfo:     readOnly("Get TikTok posting options"),
+	ToolMoveAccount:              {Title: "Move an account to another profile", DestructiveHint: boolPtr(true), IdempotentHint: true, OpenWorldHint: boolPtr(false)},
+	ToolDisconnectAccount:        destructive("Disconnect an account", true),
 }
 
 // readOnly is the remote server's readOnly(): reads only, safe to repeat.

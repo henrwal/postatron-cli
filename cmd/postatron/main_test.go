@@ -31,6 +31,24 @@ type fakeOps struct {
 	profileDrops []string
 	sessions     []apiv1.CreateConnectSessionRequest
 	sessionGets  []string
+
+	automations     []apiv1.CreateAutomationRequest
+	automationEdits []apiv1.UpdateAutomationRequest
+	automationDrops []string
+
+	inboxQueries        []apiv1.InboxPostsQuery
+	commentReads        []string
+	replies             []apiv1.ReplyToCommentRequest
+	conversationQueries []apiv1.InboxQuery
+	messageReads        []string
+	messages            []apiv1.SendMessageRequest
+
+	boardReads    []string
+	boards        []string
+	defaultBoards []string
+	creatorReads  []string
+	moves         []string
+	disconnects   []string
 }
 
 func (f *fakeOps) CreateProfile(_ context.Context, req apiv1.CreateProfileRequest) (*apiv1.Profile, error) {
@@ -235,6 +253,9 @@ func TestCommands(t *testing.T) {
 		"create-upload", "get-upload", "update-post", "connect-account",
 		"delete-posts", "create-queue", "update-queue", "delete-queue", "retry-post", "list-events", "webhooks",
 		"create-profile", "rename-profile", "delete-profile", "create-connect-session", "get-connect-session",
+		"list-automations", "create-automation", "update-automation", "delete-automation",
+		"list-inbox-posts", "list-comments", "reply-to-comment", "list-conversations", "list-messages", "send-message",
+		"list-pinterest-boards", "create-pinterest-board", "set-default-pinterest-board", "get-tiktok-creator-info", "move-account", "disconnect-account",
 	}, names)
 }
 
@@ -640,4 +661,249 @@ func TestDeletePostsAndOptions(t *testing.T) {
 	require.Len(t, ops.updated, 1)
 	require.NotNil(t, ops.updated[0].Pinterest)
 	assert.Equal(t, map[string]string{"acc-pin": "Travel"}, ops.updated[0].Pinterest.Boards)
+}
+
+func (f *fakeOps) ListAutomations(context.Context) (*apiv1.AutomationList, error) {
+	return &apiv1.AutomationList{Data: []apiv1.Automation{
+		{ID: "fn1", AccountID: "ig1", Platform: "instagram", Keywords: []string{"PRICE", "link"}, Reply: "Here's the link", Enabled: true, Matched: 4, Sent: 3},
+		{ID: "fn2", AccountID: "fb1", Platform: "facebook", Keywords: []string{"MENU"}, Reply: "Our menu", Enabled: false},
+	}, Limit: 3}, nil
+}
+
+func (f *fakeOps) CreateAutomation(_ context.Context, req apiv1.CreateAutomationRequest) (*apiv1.Automation, error) {
+	f.automations = append(f.automations, req)
+	return &apiv1.Automation{ID: "fn3", AccountID: req.AccountID, Platform: "instagram", Keywords: req.Keywords, Reply: req.Reply, Enabled: !req.Paused}, nil
+}
+
+func (f *fakeOps) UpdateAutomation(_ context.Context, id string, req apiv1.UpdateAutomationRequest) (*apiv1.Automation, error) {
+	f.automationEdits = append(f.automationEdits, req)
+	return &apiv1.Automation{ID: id, AccountID: "ig1", Platform: "instagram", Keywords: []string{"PRICE"}, Reply: "Here's the link"}, nil
+}
+
+func (f *fakeOps) DeleteAutomation(_ context.Context, id string) (*apiv1.DeleteAutomationResponse, error) {
+	f.automationDrops = append(f.automationDrops, id)
+	return &apiv1.DeleteAutomationResponse{ID: id, Deleted: true}, nil
+}
+
+func (f *fakeOps) ListInboxPosts(_ context.Context, q apiv1.InboxPostsQuery) (*apiv1.InboxPostList, error) {
+	f.inboxQueries = append(f.inboxQueries, q)
+	return &apiv1.InboxPostList{
+		Data: []apiv1.InboxPost{{ID: "17890", AccountID: "ig1", Platform: "instagram", Username: "acme.studio", Text: "New in\ntoday",
+			Comments: 2, PublishedAt: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}},
+		Accounts: []apiv1.InboxAccount{
+			{AccountID: "ig1", Platform: "instagram", Username: "acme.studio", Supported: true},
+			{AccountID: "x1", Platform: "x", Username: "acme", Supported: false, Reason: "X is never read"},
+		},
+	}, nil
+}
+
+func (f *fakeOps) ListComments(_ context.Context, accountID, postID string) (*apiv1.CommentList, error) {
+	f.commentReads = append(f.commentReads, accountID+"/"+postID)
+	return &apiv1.CommentList{Data: []apiv1.Comment{{ID: "c1", Author: apiv1.InboxPerson{ID: "u1", Username: "ana"}, Text: "How much?",
+		Replies: []apiv1.Comment{{ID: "c2", ParentID: "c1", Author: apiv1.InboxPerson{ID: "ig1", Username: "acme.studio"}, Text: "£20", IsOwn: true}}}}}, nil
+}
+
+func (f *fakeOps) ReplyToComment(_ context.Context, req apiv1.ReplyToCommentRequest) (*apiv1.Comment, error) {
+	f.replies = append(f.replies, req)
+	return &apiv1.Comment{ID: "c3", ParentID: req.ParentID, Text: req.Text, IsOwn: true}, nil
+}
+
+func (f *fakeOps) ListConversations(_ context.Context, q apiv1.InboxQuery) (*apiv1.ConversationList, error) {
+	f.conversationQueries = append(f.conversationQueries, q)
+	return &apiv1.ConversationList{Data: []apiv1.Conversation{{ID: "t1", AccountID: "ig1", Platform: "instagram",
+		Participant: apiv1.InboxPerson{ID: "u1", Username: "ana"}, LastMessage: "Is it in stock?", Unread: 1}},
+		Accounts: []apiv1.InboxAccount{{AccountID: "fb1", Platform: "facebook", Username: "Acme", Supported: true, Error: "Facebook is not answering", ReconnectRequired: false}}}, nil
+}
+
+func (f *fakeOps) ListMessages(_ context.Context, accountID, conversationID string) (*apiv1.MessageList, error) {
+	f.messageReads = append(f.messageReads, accountID+"/"+conversationID)
+	return &apiv1.MessageList{Data: []apiv1.Message{
+		{ID: "m1", Text: "Is it in stock?", SentAt: time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)},
+		{ID: "m2", Text: "Here's the link", FromMe: true, Automated: true, SentAt: time.Date(2026, 12, 2, 9, 1, 0, 0, time.UTC)},
+	}}, nil
+}
+
+func (f *fakeOps) SendMessage(_ context.Context, req apiv1.SendMessageRequest) (*apiv1.Message, error) {
+	f.messages = append(f.messages, req)
+	return &apiv1.Message{ID: "m3", Text: req.Text, FromMe: true}, nil
+}
+
+func (f *fakeOps) ListPinterestBoards(_ context.Context, accountID string) (*apiv1.PinterestBoardList, error) {
+	f.boardReads = append(f.boardReads, accountID)
+	return &apiv1.PinterestBoardList{Data: []apiv1.PinterestBoard{
+		{ID: "b1", Name: "Recipes", Privacy: "PUBLIC", PinCount: 12, Default: true},
+		{ID: "b2", Name: "Travel", Privacy: "PUBLIC"},
+	}, DefaultBoardID: "b1"}, nil
+}
+
+func (f *fakeOps) CreatePinterestBoard(_ context.Context, accountID string, req apiv1.CreatePinterestBoardRequest) (*apiv1.CreatePinterestBoardResponse, error) {
+	f.boards = append(f.boards, accountID+"/"+req.Name)
+	return &apiv1.CreatePinterestBoardResponse{Board: apiv1.PinterestBoard{ID: "b3", Name: req.Name, Privacy: "PUBLIC"}, DefaultBoardID: "b3"}, nil
+}
+
+func (f *fakeOps) SetDefaultPinterestBoard(_ context.Context, accountID string, req apiv1.SetDefaultBoardRequest) (*apiv1.Account, error) {
+	f.defaultBoards = append(f.defaultBoards, accountID+"/"+req.Board)
+	return &apiv1.Account{ID: accountID, Platform: "pinterest", Username: "acme", DefaultBoardID: "b2"}, nil
+}
+
+func (f *fakeOps) GetTikTokCreatorInfo(_ context.Context, accountID string) (*apiv1.TikTokCreatorInfo, error) {
+	f.creatorReads = append(f.creatorReads, accountID)
+	return &apiv1.TikTokCreatorInfo{AccountID: accountID, Nickname: "Acme", Username: "acme", PrivacyLevelOptions: []string{"PUBLIC_TO_EVERYONE", "SELF_ONLY"},
+		DuetDisabled: true, StitchDisabled: true, MaxVideoDurationSec: 600}, nil
+}
+
+func (f *fakeOps) MoveAccount(_ context.Context, accountID string, req apiv1.MoveAccountRequest) (*apiv1.Account, error) {
+	f.moves = append(f.moves, accountID+"->"+req.Profile)
+	return &apiv1.Account{ID: accountID, Platform: "instagram", Username: "acme.studio", ProfileName: req.Profile}, nil
+}
+
+func (f *fakeOps) DisconnectAccount(_ context.Context, accountID string) (*apiv1.DisconnectAccountResponse, error) {
+	f.disconnects = append(f.disconnects, accountID)
+	return &apiv1.DisconnectAccountResponse{ID: accountID, Disconnected: true, Message: "2 scheduled posts to it will fail when they come due."}, nil
+}
+
+func TestAutomationCommands(t *testing.T) {
+	ops := &fakeOps{}
+	out, err := run(t, ops, "list-automations")
+	require.NoError(t, err)
+	assert.Contains(t, out, "PRICE, link")
+	assert.Contains(t, out, "2 of 3 automations on your plan.")
+
+	out, err = run(t, ops, "create-automation", "--account-id", " ig1 ", "--keywords", "PRICE,link", "--reply", "Here's the link: https://example.com/shop")
+	require.NoError(t, err)
+	assert.Equal(t, []apiv1.CreateAutomationRequest{{AccountID: "ig1", Keywords: []string{"PRICE", "link"}, Reply: "Here's the link: https://example.com/shop"}}, ops.automations)
+	assert.Contains(t, out, "Automation fn3  [on]")
+
+	_, err = run(t, ops, "create-automation", "--account-id", "ig1", "--keywords", "PRICE")
+	require.Error(t, err, "a reply is required")
+	assert.Len(t, ops.automations, 1)
+
+	_, err = run(t, ops, "update-automation", "fn1", "--disable")
+	require.NoError(t, err)
+	require.Len(t, ops.automationEdits, 1)
+	require.NotNil(t, ops.automationEdits[0].Enabled)
+	assert.False(t, *ops.automationEdits[0].Enabled)
+	assert.Nil(t, ops.automationEdits[0].Reply, "the reply is kept unless --reply is given")
+	assert.Nil(t, ops.automationEdits[0].Keywords)
+
+	_, err = run(t, ops, "update-automation", "fn1", "--reply", "New link", "--keywords", "SALE")
+	require.NoError(t, err)
+	require.NotNil(t, ops.automationEdits[1].Reply)
+	assert.Equal(t, "New link", *ops.automationEdits[1].Reply)
+	assert.Equal(t, []string{"SALE"}, ops.automationEdits[1].Keywords)
+	assert.Nil(t, ops.automationEdits[1].Enabled)
+
+	_, err = run(t, ops, "update-automation", "fn1")
+	require.Error(t, err, "nothing to change")
+	_, err = run(t, ops, "update-automation", "fn1", "--enable", "--disable")
+	require.Error(t, err)
+	assert.Len(t, ops.automationEdits, 2)
+
+	out, err = run(t, ops, "delete-automation", "fn1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"fn1"}, ops.automationDrops)
+	assert.Contains(t, out, "Deleted automation fn1")
+}
+
+func TestInboxCommands(t *testing.T) {
+	ops := &fakeOps{}
+	out, err := run(t, ops, "list-inbox-posts", "--platform", "instagram", "--range", "7d")
+	require.NoError(t, err)
+	assert.Equal(t, []apiv1.InboxPostsQuery{{Platform: "instagram", Range: "7d"}}, ops.inboxQueries)
+	assert.Contains(t, out, "New in today")
+	assert.Contains(t, out, "Not read: x:acme (x1): X is never read")
+	assert.NotContains(t, out, "Not read: instagram", "an account read without trouble is not listed")
+
+	out, err = run(t, ops, "list-comments", "17890", "--account-id", "ig1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ig1/17890"}, ops.commentReads)
+	assert.Contains(t, out, "@ana")
+	assert.Contains(t, out, "    c2  @acme.studio (you)", "replies sit under their comment")
+
+	_, err = run(t, ops, "list-comments", "17890")
+	require.Error(t, err, "the account is required")
+
+	out, err = run(t, ops, "reply-to-comment", "17890", "--account-id", "ig1", "--parent-id", "c1", "--text", "It's £20")
+	require.NoError(t, err)
+	assert.Equal(t, []apiv1.ReplyToCommentRequest{{AccountID: "ig1", PostID: "17890", ParentID: "c1", Text: "It's £20"}}, ops.replies)
+	assert.Contains(t, out, "Posted c3")
+
+	out, err = run(t, ops, "list-conversations", "--account-id", "ig1")
+	require.NoError(t, err)
+	assert.Equal(t, []apiv1.InboxQuery{{AccountID: "ig1"}}, ops.conversationQueries)
+	assert.Contains(t, out, "Is it in stock?")
+	assert.Contains(t, out, "Not read: facebook:Acme (fb1): Facebook is not answering")
+
+	out, err = run(t, ops, "list-messages", "t1", "--account-id", "ig1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ig1/t1"}, ops.messageReads)
+	assert.Contains(t, out, "them: Is it in stock?")
+	assert.Contains(t, out, "you (automation): Here's the link")
+
+	out, err = run(t, ops, "send-message", "t1", "--account-id", "ig1", "--recipient-id", "u1", "--text", "Yes, in stock")
+	require.NoError(t, err)
+	assert.Equal(t, []apiv1.SendMessageRequest{{AccountID: "ig1", ConversationID: "t1", RecipientID: "u1", Text: "Yes, in stock"}}, ops.messages)
+	assert.Contains(t, out, "Sent m3")
+
+	_, err = run(t, ops, "send-message", "t1", "--account-id", "ig1")
+	require.Error(t, err, "the text is required")
+	assert.Len(t, ops.messages, 1)
+}
+
+func TestAccountToolCommands(t *testing.T) {
+	ops := &fakeOps{}
+	out, err := run(t, ops, "list-pinterest-boards", "pin1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"pin1"}, ops.boardReads)
+	assert.Contains(t, out, "Recipes")
+	assert.Regexp(t, `b1\s+Recipes\s+public\s+12\s+yes`, out)
+
+	out, err = run(t, ops, "create-pinterest-board", "pin1", "Autumn recipes")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"pin1/Autumn recipes"}, ops.boards)
+	assert.Contains(t, out, "It is the account's default board.")
+
+	out, err = run(t, ops, "set-default-pinterest-board", "pin1", "Travel")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"pin1/Travel"}, ops.defaultBoards)
+	assert.Contains(t, out, "is now b2")
+
+	out, err = run(t, ops, "get-tiktok-creator-info", "tt1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"tt1"}, ops.creatorReads)
+	assert.Contains(t, out, "public_to_everyone, self_only")
+	assert.Contains(t, out, "Turned off:    duet, stitch")
+	assert.Contains(t, out, "600 seconds")
+
+	out, err = run(t, ops, "move-account", "ig1", "Acme Ltd")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ig1->Acme Ltd"}, ops.moves)
+	assert.Contains(t, out, "Moved instagram:acme.studio to profile Acme Ltd.")
+
+	out, err = run(t, ops, "disconnect-account", "ig1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ig1"}, ops.disconnects)
+	assert.Contains(t, out, "will fail when they come due")
+
+	out, err = run(t, ops, "--json", "disconnect-account", "ig2")
+	require.NoError(t, err)
+	assert.Contains(t, out, `"disconnected": true`)
+}
+
+func TestUpdatePostMovesAPostIntoAQueue(t *testing.T) {
+	ops := &fakeOps{}
+	_, err := run(t, ops, "update-post", "p_1", "--queue", " Weekday mornings ")
+	require.NoError(t, err)
+	require.Len(t, ops.updated, 1)
+	assert.Equal(t, apiv1.UpdatePostRequest{Queue: "Weekday mornings"}, ops.updated[0])
+
+	// The API takes a queue only on its own, so the CLI says so first.
+	for _, extra := range [][]string{
+		{"--scheduled-at", "2026-09-10T09:00:00Z"}, {"--publish-now"}, {"--content", "New"}, {"--add-platforms", "x"}, {"--poll", "Tea,Coffee"},
+	} {
+		_, err = run(t, ops, append([]string{"update-post", "p_1", "--queue", "q1"}, extra...)...)
+		require.Error(t, err, "%v with --queue", extra)
+		assert.Equal(t, 2, exitCode(err), "%v with --queue is a usage error", extra)
+	}
+	assert.Len(t, ops.updated, 1)
 }

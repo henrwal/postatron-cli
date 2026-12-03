@@ -1,6 +1,6 @@
 # Postatron MCP server
 
-Postatron lets an AI agent post, schedule, attach media, check delivery and read analytics through the Model Context Protocol.
+Postatron lets an AI agent post, schedule, attach media, check delivery, read analytics, answer comments and messages, and run comment-to-DM automations through the Model Context Protocol.
 There are two ways to connect, with the same tools:
 
 - **Remote** (recommended): `https://api.postatron.com/mcp`, signed in with OAuth. Nothing to install and no key to manage.
@@ -11,13 +11,19 @@ There are two ways to connect, with the same tools:
 | `create_post` | `POST /v1/posts` | `content` (required), `platforms` or `account_ids`, `profile`, `media_urls`, `media_ids`, `scheduled_at` or `queue`, `x`, `instagram`, `tiktok`, `youtube`, `pinterest`, `idempotency_key` |
 | `list_posts` | `GET /v1/posts` | `status`, `platform`, `profile`, `from`, `to`, `limit`, `cursor` |
 | `get_post` | `GET /v1/posts/{id}` | `post_id` (required) |
-| `update_post` | `PATCH /v1/posts/{id}` | `post_id` (required), `content`, `scheduled_at`, `add_platforms`, `add_account_ids`, `remove_account_ids`, `profile`, `publish_now`, `x`, `instagram`, `tiktok`, `youtube`, `pinterest` |
+| `update_post` | `PATCH /v1/posts/{id}` | `post_id` (required), `content`, `scheduled_at`, `add_platforms`, `add_account_ids`, `remove_account_ids`, `profile`, `publish_now`, `queue`, `x`, `instagram`, `tiktok`, `youtube`, `pinterest` |
 | `retry_post` | `POST /v1/posts/{id}/retry` | `post_id` (required), `account_ids` |
 | `delete_post` | `DELETE /v1/posts/{id}` | `post_id` (required) |
 | `delete_posts` | `POST /v1/posts/bulk-delete` | `post_ids` (required, up to 100) |
 | `list_events` | `GET /v1/events` | `range`, `status`, `type`, `platform`, `limit`, `cursor` |
 | `list_accounts` | `GET /v1/accounts` | none |
 | `connect_account` | `POST /v1/accounts/connect` | `platform`, `profile`, `account_id` (one of `platform` or `account_id`) |
+| `move_account` | `PUT /v1/accounts/{id}/profile` | `account_id`, `profile` (both required) |
+| `disconnect_account` | `DELETE /v1/accounts/{id}` | `account_id` (required) |
+| `list_pinterest_boards` | `GET /v1/accounts/{id}/pinterest/boards` | `account_id` (required) |
+| `create_pinterest_board` | `POST /v1/accounts/{id}/pinterest/boards` | `account_id`, `name` (both required) |
+| `set_default_pinterest_board` | `PUT /v1/accounts/{id}/pinterest/default-board` | `account_id`, `board` (both required) |
+| `get_tiktok_creator_info` | `GET /v1/accounts/{id}/tiktok/creator-info` | `account_id` (required) |
 | `list_profiles` | `GET /v1/profiles` | none |
 | `create_profile` | `POST /v1/profiles` | `name` (required) |
 | `update_profile` | `PATCH /v1/profiles/{id}` | `profile` (required, name or id), `name` (required) |
@@ -28,12 +34,22 @@ There are two ways to connect, with the same tools:
 | `create_queue` | `POST /v1/queues` | `name`, `timezone` (required), `profile`, `slots`, `paused` |
 | `update_queue` | `PATCH /v1/queues/{id}` | `queue` (required, name or id), `name`, `profile`, `timezone`, `slots`, `active`, `move_posts` |
 | `delete_queue` | `DELETE /v1/queues/{id}` | `queue` (required, name or id) |
+| `list_automations` | `GET /v1/automations` | none |
+| `create_automation` | `POST /v1/automations` | `account_id`, `keywords`, `reply` (all required), `paused` |
+| `update_automation` | `PATCH /v1/automations/{id}` | `automation_id` (required), `keywords`, `reply`, `enabled` |
+| `delete_automation` | `DELETE /v1/automations/{id}` | `automation_id` (required) |
+| `list_inbox_posts` | `GET /v1/inbox/posts` | `account_id`, `platform`, `range` |
+| `list_comments` | `GET /v1/inbox/comments` | `account_id`, `post_id` (both required) |
+| `reply_to_comment` | `POST /v1/inbox/comments` | `account_id`, `post_id`, `text` (all required), `parent_id` |
+| `list_conversations` | `GET /v1/inbox/conversations` | `account_id`, `platform` |
+| `list_messages` | `GET /v1/inbox/messages` | `account_id`, `conversation_id` (both required) |
+| `send_message` | `POST /v1/inbox/messages` | `account_id`, `conversation_id`, `text` (all required), `recipient_id` |
 | `get_usage` | `GET /v1/usage` | none |
 | `get_analytics` | `GET /v1/analytics` | `range`, `platform`, `account_id`, `profile`, `source` |
 | `create_upload` | `POST /v1/media/uploads` | `purpose` |
 | `get_upload` | `GET /v1/media/uploads/{id}` | `upload_id` |
 
-The twenty-four tools, their arguments, descriptions and hints are the same on both servers.
+The forty tools, their arguments, descriptions and hints are the same on both servers.
 The per-platform options (`x`, `instagram`, `tiktok`, `youtube`, `pinterest`) take the fields `docs/api.md` lists under Platform options; for example `{"instagram": {"image_shape": "square"}}` sends a feed image or carousel to Instagram cropped square from the centre.
 The local server also takes `id` in place of `post_id` on `get_post` and `delete_post`, the name it used before.
 Tool calls are metered and rate limited exactly like the API (see `docs/api.md`).
@@ -50,14 +66,34 @@ For someone with no Postatron login, such as a customer of an app built on Posta
 `create_post` takes an `idempotency_key`, sent as the API's `Idempotency-Key` header: a call that timed out or failed before the agent saw its answer can be made again with the same key and arguments, and it gets back the post the first call made instead of making a second.
 The same key with different arguments is refused with `idempotency_key_reused`, and one sent while the first is still running with `idempotency_key_in_use`.
 
+`update_post` with `queue` (a name or id) on its own moves a scheduled post into that queue's next free slot.
+
 Webhooks are not MCP tools: they are set up once, in the dashboard, the API or the CLI (`postatron webhooks`).
 
 A post to Pinterest is saved to a board: `pinterest.board`, by id or by name, or `pinterest.boards`, one per Pinterest account, for a post to several.
 Left out, the account's default board is used (`default_board_id` in `list_accounts`).
 An unknown board is refused, and the error lists the account's board names, so the agent can ask the person which one they meant; no board and no default gets the same list.
+`list_pinterest_boards` lists them up front.
 Pinterest takes `title` (up to 100 characters, by default the first line of `content`), `description` (up to 800, in place of `content`) and `link`, and needs an image, a carousel of up to four, or one video.
 Only Pinterest business accounts can be connected; a free one will do.
 `get_analytics` does not cover X or Pinterest.
+
+## Comments, messages and automations
+
+`list_inbox_posts` lists recent posts with their comment counts, read live from Instagram, Facebook, Threads and Bluesky, and `list_comments` reads one post's comments with their replies.
+`list_conversations` and `list_messages` read direct messages on Instagram, Facebook Pages and Bluesky.
+X is never read, because X bills every read; `accounts` in the answer says which accounts could not be read, and why.
+`reply_to_comment` answers in public and `send_message` in a direct message, as the account, at once.
+`create_automation` makes a comment-to-DM automation on an Instagram account or Facebook Page: anyone who comments one of its keywords is sent its reply by private message, once per comment, from then on.
+All three reach real people, so the tool descriptions tell the agent to show the person the exact words and get their yes first, and they are marked destructive, so Claude asks before running them.
+Instagram and Facebook let a business answer a direct message only within 24 hours of the person's last one.
+
+## Account tools
+
+`list_pinterest_boards` reads a Pinterest account's boards with the default marked, `create_pinterest_board` makes a public one (a name the account already has answers with that board), and `set_default_pinterest_board` chooses the board a post is saved to when it names none.
+`get_tiktok_creator_info` asks TikTok what the creator may do right now (privacy levels, interactions turned off, the longest video), which the person should see and choose from before a direct post.
+`move_account` moves an account into another profile, and `disconnect_account` disconnects it: posts still scheduled to it then fail on that account.
+Only the account's owner can move or disconnect an account.
 
 ## Remote
 
@@ -136,7 +172,7 @@ Or build from a checkout: `make build` produces `bin/postatron-mcp` and `bin/pos
 
    If `postatron-mcp` is not on Claude's `PATH`, use the absolute path, for example `/Users/you/go/bin/postatron-mcp`.
 3. Restart Claude Desktop.
-   The tools icon shows `postatron` with twenty-four tools.
+   The tools icon shows `postatron` with forty tools.
 
 ### Claude Code
 
@@ -177,7 +213,7 @@ Logs go to stderr; stdout carries the protocol and must stay clean.
 >
 > **Claude** calls `list_events` with `{"range": "24h", "status": "error"}`, finds the post failed on Instagram with `error_code` `reconnect`, calls `connect_account` with that `account_id` and gives you the link. Once you say it is done, it asks before calling `retry_post`, which sends the post to Instagram only.
 
-Claude asks before running tools that publish or delete (`create_post`, `update_post`, `retry_post`, `delete_post`, `delete_posts`, `delete_queue`) unless you have allowed them for the session.
+Claude asks before running tools that publish, message people, change or delete (`create_post`, `update_post`, `retry_post`, `delete_post`, `delete_posts`, `update_queue`, `delete_queue`, `update_profile`, `delete_profile`, `create_automation`, `update_automation`, `delete_automation`, `reply_to_comment`, `send_message`, `set_default_pinterest_board`, `move_account`, `disconnect_account`) unless you have allowed them for the session.
 
 Deleting a post that has already been published only removes it from Postatron: it stays live on the platforms, and the tool's answer says where.
 

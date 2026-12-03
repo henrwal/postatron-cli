@@ -32,6 +32,7 @@ curl -s "${auth[@]}" -X POST "$api/v1/posts" -d '{
 curl -s "${auth[@]}" -X PATCH "$api/v1/posts/POST_ID" -d '{"add_platforms": ["instagram"], "profile": "Acme"}'
 curl -s "${auth[@]}" -X PATCH "$api/v1/posts/POST_ID" -d '{"scheduled_at": "2026-10-08T09:00:00+01:00"}'
 curl -s "${auth[@]}" -X PATCH "$api/v1/posts/POST_ID" -d '{"publish_now": true}'
+curl -s "${auth[@]}" -X PATCH "$api/v1/posts/POST_ID" -d '{"queue": "Weekday mornings"}'   # into a queue's next free slot; on its own
 
 # Send a failed post again, to the accounts it failed on only (all of them, or those named).
 curl -s "${auth[@]}" -X POST "$api/v1/posts/POST_ID/retry"
@@ -49,6 +50,30 @@ curl -s "${auth[@]}" -X POST "$api/v1/accounts/connect" -d '{"account_id": "ACCO
 
 curl -s "${auth[@]}" -X POST "$api/v1/media/uploads" -d '{"purpose": "photo for the launch post"}'
 curl -s "${auth[@]}" "$api/v1/media/uploads/UPLOAD_ID"            # PENDING, then READY
+
+# Accounts: move to another profile, or disconnect (posts scheduled to it then fail).
+curl -s "${auth[@]}" -X PUT "$api/v1/accounts/ACCOUNT_ID/profile" -d '{"profile": "Acme"}'
+curl -s "${auth[@]}" -X DELETE "$api/v1/accounts/ACCOUNT_ID"
+
+# Pinterest boards and TikTok's posting options.
+curl -s "${auth[@]}" "$api/v1/accounts/ACCOUNT_ID/pinterest/boards"
+curl -s "${auth[@]}" -X POST "$api/v1/accounts/ACCOUNT_ID/pinterest/boards" -d '{"name": "Autumn recipes"}'
+curl -s "${auth[@]}" -X PUT "$api/v1/accounts/ACCOUNT_ID/pinterest/default-board" -d '{"board": "Autumn recipes"}'
+curl -s "${auth[@]}" "$api/v1/accounts/ACCOUNT_ID/tiktok/creator-info"
+
+# Comment-to-DM automations (they send real DMs: confirm the keywords and reply first).
+curl -s "${auth[@]}" "$api/v1/automations"
+curl -s "${auth[@]}" -X POST "$api/v1/automations" -d '{"account_id": "ACCOUNT_ID", "keywords": ["PRICE"], "reply": "Here is the link: https://example.com/shop"}'
+curl -s "${auth[@]}" -X PATCH "$api/v1/automations/AUTOMATION_ID" -d '{"enabled": false}'
+curl -s "${auth[@]}" -X DELETE "$api/v1/automations/AUTOMATION_ID"
+
+# The inbox, read live (replies reach real people at once: confirm the words first).
+curl -s "${auth[@]}" "$api/v1/inbox/posts?range=7d"
+curl -s "${auth[@]}" "$api/v1/inbox/comments?account_id=ACCOUNT_ID&post_id=PLATFORM_POST_ID"
+curl -s "${auth[@]}" -X POST "$api/v1/inbox/comments" -d '{"account_id": "ACCOUNT_ID", "post_id": "PLATFORM_POST_ID", "parent_id": "COMMENT_ID", "text": "Thanks!"}'
+curl -s "${auth[@]}" "$api/v1/inbox/conversations"
+curl -s "${auth[@]}" "$api/v1/inbox/messages?account_id=ACCOUNT_ID&conversation_id=CONVERSATION_ID"
+curl -s "${auth[@]}" -X POST "$api/v1/inbox/messages" -d '{"account_id": "ACCOUNT_ID", "conversation_id": "CONVERSATION_ID", "text": "Yes, it is in stock"}'
 ```
 
 Build JSON bodies with `jq -n --arg content "$text" '{content: $content, ...}'` rather than by hand, so quotes and newlines in the post survive.
@@ -89,8 +114,9 @@ Every error has the shape `{"error": {"code": "...", "message": "...", "details"
 | 402 | `quota_exceeded` |
 | 403 | `insufficient_scope`, `subscription_required`, `plan_upgrade_required`, `workspace_forbidden` |
 | 404 | `not_found` |
-| 409 | `conflict`: the post started publishing, the queue is paused or full, or a retry found nothing that failed |
+| 409 | `conflict`: the post started publishing, the queue is paused or full, a retry found nothing that failed, or the profile already has an account on that platform |
 | 422 | `reconnect_required`: an account cannot post until it is signed in again (`details.account_ids`); `validation_error` otherwise |
 | 429 | `rate_limited`, with a `Retry-After` header in seconds |
+| 502 | `platform_error`: the platform failed or refused while reading or answering comments and messages, listing boards or reading TikTok's options |
 
 Rate limits per key: 30 writes, 60 reads and 120 upload links a minute.

@@ -41,7 +41,7 @@
     },
     {
       "name": "Accounts",
-      "description": "Connected social accounts, and links that connect more."
+      "description": "Connected social accounts, links that connect more, and what can be done with each: moving, disconnecting, Pinterest boards and TikTok's creator settings."
     },
     {
       "name": "Profiles",
@@ -54,6 +54,14 @@
     {
       "name": "Queues",
       "description": "Weekly posting schedules."
+    },
+    {
+      "name": "Automations",
+      "description": "Comment-to-DM automations on Instagram and Facebook Pages."
+    },
+    {
+      "name": "Inbox",
+      "description": "Comments and direct messages, read live from the platforms, and replies to them."
     },
     {
       "name": "Usage",
@@ -491,7 +499,7 @@
       "patch": {
         "operationId": "updatePost",
         "summary": "Change a post",
-        "description": "Changes a draft or a scheduled post: its text, its time, its accounts or its platform options, or schedules or publishes a draft. Adding a platform to a post already scheduled (\"put it on Instagram too\") is this, not a second post.\n\nThe post is checked as a whole, as a new one would be. Only `draft` and `scheduled` posts change; once one has started publishing the answer is `409 conflict`. A draft stays a draft until `scheduled_at` schedules it or `publish_now` sends it, and needs an account by then. `publish_now` also brings a scheduled post forward. Unless the post stays a draft, an account that cannot post until it is connected again is refused with `422 reconnect_required`.\n\nWhatever the change newly reaches is counted as a new post would be: an added account, or new text with a link on a post to X; only what reaches X counts against a cap. Nothing is refunded when accounts are removed. A draft was counted when it was saved, so sending it counts nothing more unless the same request adds accounts.",
+        "description": "Changes a draft or a scheduled post: its text, its time, its accounts or its platform options, or schedules or publishes a draft. Adding a platform to a post already scheduled (\"put it on Instagram too\") is this, not a second post.\n\nThe post is checked as a whole, as a new one would be. Only `draft` and `scheduled` posts change; once one has started publishing the answer is `409 conflict`. A draft stays a draft until `scheduled_at` schedules it or `publish_now` sends it, and needs an account by then. `publish_now` also brings a scheduled post forward. `queue` moves a scheduled post into a queue of its profile, in that queue's next free slot, and cannot be combined with `scheduled_at`, `publish_now` or account changes. Unless the post stays a draft, an account that cannot post until it is connected again is refused with `422 reconnect_required`.\n\nWhatever the change newly reaches is counted as a new post would be: an added account, or new text with a link on a post to X; only what reaches X counts against a cap. Nothing is refunded when accounts are removed. A draft was counted when it was saved, so sending it counts nothing more unless the same request adds accounts.",
         "tags": [
           "Posts"
         ],
@@ -528,6 +536,11 @@
                 "move": {
                   "value": {
                     "scheduled_at": "2026-10-08T09:00:00+01:00"
+                  }
+                },
+                "into_queue": {
+                  "value": {
+                    "queue": "Weekday mornings"
                   }
                 },
                 "publish_now": {
@@ -1163,6 +1176,542 @@
         }
       }
     },
+    "/v1/accounts/{account_id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/AccountId"
+        }
+      ],
+      "delete": {
+        "operationId": "disconnectAccount",
+        "summary": "Disconnect an account",
+        "description": "Disconnects a connected account and deletes the sign-in Postatron stored for it. This cannot be undone; connecting it again needs the person to sign in again (`POST /v1/accounts/connect`). Posts still scheduled to it will fail on that account when they come due, and `message` says how many there are. Nothing already published is deleted from the platform. Only the account's owner may disconnect accounts, so a team workspace key gets `403 workspace_forbidden`.",
+        "tags": [
+          "Accounts"
+        ],
+        "security": [
+          {
+            "ApiKey": [
+              "posts:write"
+            ]
+          },
+          {
+            "ApiKeyHeader": [
+              "posts:write"
+            ]
+          }
+        ],
+        "x-postatron-rate-limit": "write",
+        "responses": {
+          "200": {
+            "description": "It is disconnected.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisconnectAccountResponse"
+                },
+                "example": {
+                  "id": "17841400000000000",
+                  "disconnected": true,
+                  "message": "2 posts are still scheduled to this account; they will fail on it when they come due. Edit them to take it off, or connect it again first."
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/accounts/{account_id}/profile": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/AccountId"
+        }
+      ],
+      "put": {
+        "operationId": "moveAccount",
+        "summary": "Move an account to another profile",
+        "description": "Moves a connected account into another profile, by the profile's id or name. A profile holds one account per platform, so a profile that already has an account on the same platform is `409 conflict`. Only the account's owner may move accounts, so a team workspace key gets `403 workspace_forbidden`.",
+        "tags": [
+          "Accounts"
+        ],
+        "security": [
+          {
+            "ApiKey": [
+              "posts:write"
+            ]
+          },
+          {
+            "ApiKeyHeader": [
+              "posts:write"
+            ]
+          }
+        ],
+        "x-postatron-rate-limit": "write",
+        "requestBody": {
+          "description": "Where the account goes.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveAccountRequest"
+              },
+              "examples": {
+                "by_name": {
+                  "value": {
+                    "profile": "Acme"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The account, in its new profile.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                },
+                "example": {
+                  "id": "1130051731540800000",
+                  "platform": "pinterest",
+                  "username": "acme",
+                  "display_name": "Acme",
+                  "status": "connected",
+                  "profile_id": "8f2c1a9e",
+                  "profile_name": "Acme",
+                  "connected_at": "2026-11-03T12:00:00Z",
+                  "default_board_id": "1130051869968812345"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/accounts/{account_id}/pinterest/boards": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/AccountId"
+        }
+      ],
+      "get": {
+        "operationId": "listPinterestBoards",
+        "summary": "List a Pinterest account's boards",
+        "description": "The boards of a connected Pinterest account, read from Pinterest each time and never stored, with the account's default board marked. Pass a board's `id` or `name` as `pinterest.board` on `POST /v1/posts`. Secret boards are not offered. An account that must be connected again is `422 reconnect_required`, and Pinterest failing is `502 platform_error`.",
+        "tags": [
+          "Accounts"
+        ],
+        "security": [
+          {
+            "ApiKey": [
+              "accounts:read"
+            ]
+          },
+          {
+            "ApiKeyHeader": [
+              "accounts:read"
+            ]
+          }
+        ],
+        "x-postatron-rate-limit": "read",
+        "responses": {
+          "200": {
+            "description": "The boards.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PinterestBoardList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": "1130051869968812345",
+                      "name": "Spring launch",
+                      "privacy": "PUBLIC",
+                      "pin_count": 12,
+                      "default": true
+                    }
+                  ],
+                  "default_board_id": "1130051869968812345"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PlatformError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createPinterestBoard",
+        "summary": "Create a Pinterest board",
+        "description": "Makes a public board on a connected Pinterest account. A name the account already has answers with that board rather than making a second one. A new board becomes the account's default when it had none, and `default_board_id` says which board is the default now. Postatron never changes or deletes a board. An account that must be connected again is `422 reconnect_required`, and Pinterest failing is `502 platform_error`.",
+        "tags": [
+          "Accounts"
+        ],
+        "security": [
+          {
+            "ApiKey": [
+              "posts:write"
+            ]
+          },
+          {
+            "ApiKeyHeader": [
+              "posts:write"
+            ]
+          }
+        ],
+        "x-postatron-rate-limit": "write",
+        "requestBody": {
+          "description": "The board's name.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePinterestBoardRequest"
+              },
+              "examples": {
+                "spring": {
+                  "value": {
+                    "name": "Spring launch"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The board, and the account's default board.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatePinterestBoardResponse"
+                },
+                "example": {
+                  "board": {
+                    "id": "1130051869968812345",
+                    "name": "Spring launch",
+                    "privacy": "PUBLIC",
+                    "pin_count": 12,
+                    "default": true
+                  },
+                  "default_board_id": "1130051869968812345"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PlatformError"
+          }
+        }
+      }
+    },
+    "/v1/accounts/{account_id}/pinterest/default-board": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/AccountId"
+        }
+      ],
+      "put": {
+        "operationId": "setDefaultPinterestBoard",
+        "summary": "Set a Pinterest account's default board",
+        "description": "Chooses the board a Pinterest account's Pins go to when a post names none. The board must be one of the account's own, by id or name; an unknown one is `422 validation_error` with `details.boards` listing the account's board names. Pinterest failing is `502 platform_error`.",
+        "tags": [
+          "Accounts"
+        ],
+        "security": [
+          {
+            "ApiKey": [
+              "posts:write"
+            ]
+          },
+          {
+            "ApiKeyHeader": [
+              "posts:write"
+            ]
+          }
+        ],
+        "x-postatron-rate-limit": "write",
+        "requestBody": {
+          "description": "The board.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDefaultBoardRequest"
+              },
+              "examples": {
+                "by_name": {
+                  "value": {
+                    "board": "Spring launch"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The account, with its new `default_board_id`.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                },
+                "example": {
+                  "id": "1130051731540800000",
+                  "platform": "pinterest",
+                  "username": "acme",
+                  "display_name": "Acme",
+                  "status": "connected",
+                  "profile_id": "default",
+                  "profile_name": "Default",
+                  "connected_at": "2026-11-03T12:00:00Z",
+                  "default_board_id": "1130051869968812345"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PlatformError"
+          }
+        }
+      }
+    },
+    "/v1/accounts/{account_id}/tiktok/creator-info": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/AccountId"
+        }
+      ],
+      "get": {
+        "operationId": "getTikTokCreatorInfo",
+        "summary": "Read what a TikTok creator may post",
+        "description": "Asks TikTok, at that moment, what this creator's account allows a direct post to do: the privacy levels on offer, the interactions they have turned off, and the longest video they may post. TikTok's rules for apps want this read before each direct post, and `POST /v1/posts` checks a post's `tiktok` settings against the same answer. An account that must be connected again is `422 reconnect_required`, and TikTok failing or refusing (for example because the creator has posted too often today) is `502 platform_error`.",
+        "tags": [
+          "Accounts"
+        ],
+        "security": [
+          {
+            "ApiKey": [
+              "accounts:read"
+            ]
+          },
+          {
+            "ApiKeyHeader": [
+              "accounts:read"
+            ]
+          }
+        ],
+        "x-postatron-rate-limit": "read",
+        "responses": {
+          "200": {
+            "description": "What the creator may do now.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TikTokCreatorInfo"
+                },
+                "example": {
+                  "account_id": "_000abcDEF123",
+                  "nickname": "Acme",
+                  "username": "acme",
+                  "privacy_level_options": [
+                    "public_to_everyone",
+                    "follower_of_creator",
+                    "self_only"
+                  ],
+                  "comment_disabled": false,
+                  "duet_disabled": true,
+                  "stitch_disabled": false,
+                  "max_video_duration_sec": 600
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PlatformError"
+          }
+        }
+      }
+    },
     "/v1/profiles": {
       "get": {
         "operationId": "listProfiles",
@@ -1435,7 +1984,7 @@
       "delete": {
         "operationId": "deleteProfile",
         "summary": "Delete a profile",
-        "description": "Deletes a profile with no accounts in it. While it has any, the answer is `409 conflict` with `details.account_ids`: disconnect them, or move them to another profile in the dashboard, first. The Default profile cannot be deleted (`422 validation_error`). Only the account's owner manages profiles, so a team workspace key gets `403 workspace_forbidden`.",
+        "description": "Deletes a profile with no accounts in it. While it has any, the answer is `409 conflict` with `details.account_ids`: disconnect them (`DELETE /v1/accounts/{account_id}`) or move them to another profile (`PUT /v1/accounts/{account_id}/profile`) first. The Default profile cannot be deleted (`422 validation_error`). Only the account's owner manages profiles, so a team workspace key gets `403 workspace_forbidden`.",
         "tags": [
           "Profiles"
         ],
@@ -2063,6 +2612,1032 @@
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/automations": {
+      "get": {
+        "operationId": "listAutomations",
+        "summary": "List automations",
+        "description": "The comment-to-DM automations: when someone comments one of an automation's keywords on a post of its account, Postatron sends them its reply by private message, once per comment. `limit` is how many the plan includes, switched-off ones counted.",
+        "tags": [
+          "Automations"
+        ],
+        "security": [
+          {
+            "ApiKey": [
+              "posts:read"
+            ]
+          },
+          {
+            "ApiKeyHeader": [
+              "posts:read"
+            ]
+          }
+        ],
+        "x-postatron-rate-limit": "read",
+        "responses": {
+          "200": {
+            "description": "The automations.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": "k7m2q9xw4a1b3c5d",
+                      "account_id": "17841400000000000",
+                      "platform": "instagram",
+                      "keywords": [
+                        "price",
+                        "link"
+                      ],
+                      "reply": "Thanks for asking! Here is the link: https://example.com/shop",
+                      "enabled": true,
+                      "matched": 42,
+                      "sent": 40,
+                      "created_at": "2026-11-20T10:00:00Z",
+                      "updated_at": "2026-11-28T16:30:00Z"
+                    }
+                  ],
+                  "limit": 10
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createAutomation",
+        "summary": "Create an automation",
+        "description": "Creates a comment-to-DM automation on an Instagram account or a Facebook Page, the platforms whose private replies allow it. It answers only comments made after it was created, within a few minutes (at once where the platform tells Postatron about new comments), and the platform refuses a private reply to a comment more than 7 days old. Keywords (1 to 10, each up to 80 characters) are matched anywhere in a comment, ignoring case; the reply is up to 900 characters. Each plan includes a number of automations, switched-off ones counted (`limit` in `GET /v1/automations`). Past it, the answer is `402 quota_exceeded` with `details.resource` `automations`.",
+        "tags": [
+          "Automations"
+        ],
+        "security": [
+          {
+            "ApiKey": [
+              "posts:write"
+            ]
+          },
+          {
+            "ApiKeyHeader": [
+              "posts:write"
+            ]
+          }
+        ],
+        "x-postatron-rate-limit": "write",
+        "requestBody": {
+          "description": "The automation.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAutomationRequest"
+              },
+              "examples": {
+                "price": {
+                  "value": {
+                    "account_id": "17841400000000000",
+                    "keywords": [
+                      "price",
+                      "link"
+                    ],
+                    "reply": "Thanks for asking! Here is the link: https://example.com/shop"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The automation.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Automation"
+                },
+                "example": {
+                  "id": "k7m2q9xw4a1b3c5d",
+                  "account_id": "17841400000000000",
+                  "platform": "instagram",
+                  "keywords": [
+                    "price",
+                    "link"
+                  ],
+                  "reply": "Thanks for asking! Here is the link: https://example.com/shop",
+                  "enabled": true,
+                  "matched": 42,
+                  "sent": 40,
+                  "created_at": "2026-11-20T10:00:00Z",
+                  "updated_at": "2026-11-28T16:30:00Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/automations/{automation_id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/AutomationId"
+        }
+      ],
+      "patch": {
+        "operationId": "updateAutomation",
+        "summary": "Change an automation",
+        "description": "Changes an automation's keywords or reply, or switches it off or on. What is left out keeps its value. A switched-off automation still counts towards the plan's number, so switching one on again never needs room.",
+        "tags": [
+          "Automations"
+        ],
+        "security": [
+          {
+            "ApiKey": [
+              "posts:write"
+            ]
+          },
+          {
+            "ApiKeyHeader": [
+              "posts:write"
+            ]
+          }
+        ],
+        "x-postatron-rate-limit": "write",
+        "requestBody": {
+          "description": "What to change.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAutomationRequest"
+              },
+              "examples": {
+                "pause": {
+                  "value": {
+                    "enabled": false
+                  }
+                },
+                "keywords": {
+                  "value": {
+                    "keywords": [
+                      "price",
+                      "cost",
+                      "how much"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The automation as it now is.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Automation"
+                },
+                "example": {
+                  "id": "k7m2q9xw4a1b3c5d",
+                  "account_id": "17841400000000000",
+                  "platform": "instagram",
+                  "keywords": [
+                    "price",
+                    "link"
+                  ],
+                  "reply": "Thanks for asking! Here is the link: https://example.com/shop",
+                  "enabled": false,
+                  "matched": 42,
+                  "sent": 40,
+                  "created_at": "2026-11-20T10:00:00Z",
+                  "updated_at": "2026-11-28T16:30:00Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAutomation",
+        "summary": "Delete an automation",
+        "description": "Deletes an automation. DMs it already sent stay sent.",
+        "tags": [
+          "Automations"
+        ],
+        "security": [
+          {
+            "ApiKey": [
+              "posts:write"
+            ]
+          },
+          {
+            "ApiKeyHeader": [
+              "posts:write"
+            ]
+          }
+        ],
+        "x-postatron-rate-limit": "write",
+        "responses": {
+          "200": {
+            "description": "It is gone.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteAutomationResponse"
+                },
+                "example": {
+                  "id": "k7m2q9xw4a1b3c5d",
+                  "deleted": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/inbox/posts": {
+      "get": {
+        "operationId": "listInboxPosts",
+        "summary": "List recent posts with comments",
+        "description": "Recent posts on the connected accounts with their comment counts, read live from the platforms: the way into a post's comments (`GET /v1/inbox/comments`). Comments are read on Instagram, Facebook, Threads and Bluesky. `accounts` says, for each account asked about, whether it could be read, and if not why: a platform Postatron does not read (X is never read, because X bills every read), an account that must be connected again, or the platform failing. One account failing does not fail the request.",
+        "tags": [
+          "Inbox"
+        ],
+        "security": [
+          {
+            "ApiKey": [
+              "posts:read"
+            ]
+          },
+          {
+            "ApiKeyHeader": [
+              "posts:read"
+            ]
+          }
+        ],
+        "x-postatron-rate-limit": "read",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "query",
+            "required": false,
+            "description": "Only this connected account.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "17841400000000000"
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "description": "Only accounts on this platform.",
+            "schema": {
+              "$ref": "#/components/schemas/Platform"
+            },
+            "example": "instagram"
+          },
+          {
+            "name": "range",
+            "in": "query",
+            "required": false,
+            "description": "How far back, ending now.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "7d",
+                "30d",
+                "90d"
+              ],
+              "default": "30d"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The posts, newest first.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxPostList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": "17900000000000000",
+                      "account_id": "17841400000000000",
+                      "platform": "instagram",
+                      "username": "acme",
+                      "text": "Our spring colours are here.",
+                      "url": "https://www.instagram.com/p/C0abcdEFgh/",
+                      "published_at": "2026-11-30T17:00:00Z",
+                      "comments": 14,
+                      "likes": 230
+                    }
+                  ],
+                  "accounts": [
+                    {
+                      "account_id": "17841400000000000",
+                      "platform": "instagram",
+                      "username": "acme",
+                      "supported": true,
+                      "reconnect_required": false
+                    },
+                    {
+                      "account_id": "1234567890",
+                      "platform": "x",
+                      "username": "acmehq",
+                      "supported": false,
+                      "reason": "Postatron does not read from X, because X bills every read.",
+                      "reconnect_required": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/inbox/comments": {
+      "get": {
+        "operationId": "listComments",
+        "summary": "List a post's comments",
+        "description": "The comments on one post of one account, with their replies, read live from the platform. `post_id` is the platform's id for the post, as `GET /v1/inbox/posts` gives it. An account that must be connected again is `422 reconnect_required`, and the platform failing is `502 platform_error`.",
+        "tags": [
+          "Inbox"
+        ],
+        "security": [
+          {
+            "ApiKey": [
+              "posts:read"
+            ]
+          },
+          {
+            "ApiKeyHeader": [
+              "posts:read"
+            ]
+          }
+        ],
+        "x-postatron-rate-limit": "read",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "query",
+            "required": true,
+            "description": "The connected account the post belongs to.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "17841400000000000"
+          },
+          {
+            "name": "post_id",
+            "in": "query",
+            "required": true,
+            "description": "The platform's id for the post, from `GET /v1/inbox/posts`.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "17900000000000000"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The comments.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": "17900000000000001",
+                      "author": {
+                        "id": "17841400000000099",
+                        "name": "Sam Lee",
+                        "username": "samlee",
+                        "avatar_url": "https://media.postatron.com/avatars/example.jpg"
+                      },
+                      "text": "Love this colour. Is it back in stock?",
+                      "created_at": "2026-12-01T09:12:00Z",
+                      "likes": 3,
+                      "is_own": false,
+                      "replies": [
+                        {
+                          "id": "17900000000000002",
+                          "parent_id": "17900000000000001",
+                          "author": {
+                            "id": "17841400000000000",
+                            "name": "Acme",
+                            "username": "acme"
+                          },
+                          "text": "Thank you, Sam!",
+                          "created_at": "2026-12-01T09:20:00Z",
+                          "likes": 0,
+                          "is_own": true
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PlatformError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "replyToComment",
+        "summary": "Reply to a comment",
+        "description": "Posts a public reply as the account: to a comment when `parent_id` names it, otherwise as a new comment on the post. The reply is up to the platform's own limit for a comment. An account that must be connected again is `422 reconnect_required`, and the platform failing or refusing is `502 platform_error`.",
+        "tags": [
+          "Inbox"
+        ],
+        "security": [
+          {
+            "ApiKey": [
+              "posts:write"
+            ]
+          },
+          {
+            "ApiKeyHeader": [
+              "posts:write"
+            ]
+          }
+        ],
+        "x-postatron-rate-limit": "write",
+        "requestBody": {
+          "description": "The reply.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplyToCommentRequest"
+              },
+              "examples": {
+                "reply": {
+                  "value": {
+                    "account_id": "17841400000000000",
+                    "post_id": "17900000000000000",
+                    "parent_id": "17900000000000001",
+                    "text": "Thank you, Sam!"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The reply, as the platform stored it.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                },
+                "example": {
+                  "id": "17900000000000002",
+                  "parent_id": "17900000000000001",
+                  "author": {
+                    "id": "17841400000000000",
+                    "name": "Acme",
+                    "username": "acme"
+                  },
+                  "text": "Thank you, Sam!",
+                  "created_at": "2026-12-01T09:20:00Z",
+                  "likes": 0,
+                  "is_own": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PlatformError"
+          }
+        }
+      }
+    },
+    "/v1/inbox/conversations": {
+      "get": {
+        "operationId": "listConversations",
+        "summary": "List direct-message conversations",
+        "description": "Direct-message conversations on the connected accounts, newest first, read live from the platforms. Messages are read on Instagram, Facebook and Bluesky. `accounts` says, for each account asked about, whether it could be read, and if not why: a platform Postatron does not read (X is never read, because X bills every read), an account that must be connected again, or the platform failing. One account failing does not fail the request.",
+        "tags": [
+          "Inbox"
+        ],
+        "security": [
+          {
+            "ApiKey": [
+              "posts:read"
+            ]
+          },
+          {
+            "ApiKeyHeader": [
+              "posts:read"
+            ]
+          }
+        ],
+        "x-postatron-rate-limit": "read",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "query",
+            "required": false,
+            "description": "Only this connected account.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "17841400000000000"
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "description": "Only accounts on this platform.",
+            "schema": {
+              "$ref": "#/components/schemas/Platform"
+            },
+            "example": "instagram"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The conversations.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": "aWdfZAG06MTpJR01lc3NhZA",
+                      "account_id": "17841400000000000",
+                      "platform": "instagram",
+                      "username": "acme",
+                      "participant": {
+                        "id": "17841400000000099",
+                        "name": "Sam Lee",
+                        "username": "samlee"
+                      },
+                      "last_message": "Is the blue one back in stock?",
+                      "last_message_at": "2026-12-01T09:25:00Z",
+                      "unread": 1
+                    }
+                  ],
+                  "accounts": [
+                    {
+                      "account_id": "17841400000000000",
+                      "platform": "instagram",
+                      "username": "acme",
+                      "supported": true,
+                      "reconnect_required": false
+                    },
+                    {
+                      "account_id": "1234567890",
+                      "platform": "x",
+                      "username": "acmehq",
+                      "supported": false,
+                      "reason": "Postatron does not read from X, because X bills every read.",
+                      "reconnect_required": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/inbox/messages": {
+      "get": {
+        "operationId": "listMessages",
+        "summary": "List a conversation's messages",
+        "description": "The messages in one conversation of one account, read live from the platform. An account that must be connected again is `422 reconnect_required`, and the platform failing is `502 platform_error`.",
+        "tags": [
+          "Inbox"
+        ],
+        "security": [
+          {
+            "ApiKey": [
+              "posts:read"
+            ]
+          },
+          {
+            "ApiKeyHeader": [
+              "posts:read"
+            ]
+          }
+        ],
+        "x-postatron-rate-limit": "read",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "query",
+            "required": true,
+            "description": "The connected account the conversation belongs to.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "17841400000000000"
+          },
+          {
+            "name": "conversation_id",
+            "in": "query",
+            "required": true,
+            "description": "The conversation's id, from `GET /v1/inbox/conversations`.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "aWdfZAG06MTpJR01lc3NhZA"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The messages.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": "m_aWdfZAG05",
+                      "text": "Is the blue one back in stock?",
+                      "sent_at": "2026-12-01T09:25:00Z",
+                      "from_me": false,
+                      "sender_name": "Sam Lee"
+                    },
+                    {
+                      "id": "m_aWdfZAG06",
+                      "text": "Yes, it is back in stock today.",
+                      "sent_at": "2026-12-01T09:30:00Z",
+                      "from_me": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PlatformError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "sendMessage",
+        "summary": "Reply in a conversation",
+        "description": "Sends a direct message as the account, in a conversation that already exists. Instagram and Facebook allow a reply only within 24 hours of the person's last message, and refuse one after that with `502 platform_error`. An account that must be connected again is `422 reconnect_required`.",
+        "tags": [
+          "Inbox"
+        ],
+        "security": [
+          {
+            "ApiKey": [
+              "posts:write"
+            ]
+          },
+          {
+            "ApiKeyHeader": [
+              "posts:write"
+            ]
+          }
+        ],
+        "x-postatron-rate-limit": "write",
+        "requestBody": {
+          "description": "The message.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendMessageRequest"
+              },
+              "examples": {
+                "reply": {
+                  "value": {
+                    "account_id": "17841400000000000",
+                    "conversation_id": "aWdfZAG06MTpJR01lc3NhZA",
+                    "text": "Yes, it is back in stock today."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The message sent.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                },
+                "example": {
+                  "id": "m_aWdfZAG06",
+                  "text": "Yes, it is back in stock today.",
+                  "sent_at": "2026-12-01T09:30:00Z",
+                  "from_me": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PlatformError"
           }
         }
       }
@@ -3414,11 +4989,29 @@
           "type": "string"
         }
       },
+      "AccountId": {
+        "name": "account_id",
+        "in": "path",
+        "required": true,
+        "description": "A connected account's id, as `GET /v1/accounts` gives it.",
+        "schema": {
+          "type": "string"
+        }
+      },
       "QueueId": {
         "name": "queue_id",
         "in": "path",
         "required": true,
         "description": "The queue's id, or its name.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "AutomationId": {
+        "name": "automation_id",
+        "in": "path",
+        "required": true,
+        "description": "The automation's id, as `GET /v1/automations` gives it.",
         "schema": {
           "type": "string"
         }
@@ -3624,7 +5217,7 @@
         }
       },
       "PaymentRequired": {
-        "description": "`quota_exceeded`: the request would go past one of the plan's hard caps, and nothing was done. `details.resource` names it: `x_posts` or `x_link_posts` (monthly, with `used`, `limit`, `requested` and `resets_at`), `connected_accounts`, `profiles` or `queues` (with `limit`).",
+        "description": "`quota_exceeded`: the request would go past one of the plan's hard caps, and nothing was done. `details.resource` names it: `x_posts` or `x_link_posts` (monthly, with `used`, `limit`, `requested` and `resets_at`), `connected_accounts`, `profiles`, `queues` or `automations` (with `limit`).",
         "headers": {
           "X-RateLimit-Limit": {
             "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -3662,7 +5255,7 @@
         }
       },
       "Forbidden": {
-        "description": "Refused for who is asking:\n\n- `insufficient_scope`: the key lacks the scope the operation needs; `details.required_scope` names it and `details.key_scopes` lists the key's.\n- `subscription_required`: the account has no active plan, which every operation needs, reads included; `details.plans_url` is where to choose one.\n- `plan_upgrade_required`: the plan does not include what was asked for, such as webhooks on Starter; `details.plans` names the plans that do and `details.plans_url` is where to change plan.\n- `workspace_forbidden`: the key works in a team workspace its holder can no longer work in (they left or were removed, or the owner's plan no longer includes teams), or asks for something only the owner may do, such as managing webhooks or profiles.",
+        "description": "Refused for who is asking:\n\n- `insufficient_scope`: the key lacks the scope the operation needs; `details.required_scope` names it and `details.key_scopes` lists the key's.\n- `subscription_required`: the account has no active plan, which every operation needs, reads included; `details.plans_url` is where to choose one.\n- `plan_upgrade_required`: the plan does not include what was asked for, such as webhooks on Starter; `details.plans` names the plans that do and `details.plans_url` is where to change plan.\n- `workspace_forbidden`: the key works in a team workspace its holder can no longer work in (they left or were removed, or the owner's plan no longer includes teams), or asks for something only the owner may do, such as managing webhooks or profiles, or moving or disconnecting accounts.",
         "headers": {
           "X-RateLimit-Limit": {
             "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -3725,7 +5318,7 @@
         }
       },
       "NotFound": {
-        "description": "`not_found`: there is no such post, account, profile, queue, upload, webhook or connect session in this account, or none the key may see.",
+        "description": "`not_found`: there is no such post, account, profile, queue, automation, upload, webhook or connect session in this account, or none the key may see. A team workspace key sees only the profiles its holder was granted, so an account, automation, comment or conversation outside them is not found too.",
         "headers": {
           "X-RateLimit-Limit": {
             "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -3756,7 +5349,7 @@
         }
       },
       "Conflict": {
-        "description": "The resource is not in a state the request can act on, and nothing was changed. `conflict`: the post has started publishing, a queue is paused or cannot take the post, a retry found nothing that failed (`details.reason` is `not_retryable`, `not_failed` or `conflict`), a profile already has an account on the platform, a profile's name is taken, or a profile still has accounts. `idempotency_key_in_use`: a request with the same `Idempotency-Key` is still being handled; send it again after `Retry-After`.",
+        "description": "The resource is not in a state the request can act on, and nothing was changed. `conflict`: the post has started publishing, a queue is paused or cannot take the post, a retry found nothing that failed (`details.reason` is `not_retryable`, `not_failed` or `conflict`), a profile already has an account on the platform (connecting an account, or moving one into it), a profile's name is taken, or a profile still has accounts. `idempotency_key_in_use`: a request with the same `Idempotency-Key` is still being handled; send it again after `Retry-After`.",
         "headers": {
           "X-RateLimit-Limit": {
             "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -3814,7 +5407,7 @@
         }
       },
       "UnprocessableEntity": {
-        "description": "The request cannot be carried out as it stands:\n\n- `validation_error`: bad input; the message says what and `details` names the field. For example an unknown profile (`details.profiles` lists them), a platform with accounts in two profiles and no `profile` (`details.platforms`, `details.profiles`), text over a platform's limit (`details.platform`, `limit`, `length`), a platform that needs media, an unknown Pinterest board (`details.boards`), or a TikTok setting the creator's account does not allow.\n- `reconnect_required`: an account the post would go to cannot post until it is connected again; `details.account_ids` names them, and `POST /v1/accounts/connect` with each `account_id` gives the link.\n- `idempotency_key_reused`: the `Idempotency-Key` was used in the last 24 hours for a different request; use a new key.",
+        "description": "The request cannot be carried out as it stands:\n\n- `validation_error`: bad input; the message says what and `details` names the field. For example an unknown profile (`details.profiles` lists them), a platform with accounts in two profiles and no `profile` (`details.platforms`, `details.profiles`), text over a platform's limit (`details.platform`, `limit`, `length`), a platform that needs media, an unknown Pinterest board (`details.boards`), or a TikTok setting the creator's account does not allow.\n- `reconnect_required`: an account the post would go to, or whose inbox, boards or creator settings were asked for, cannot be used until it is connected again; `details.account_ids` names them, and `POST /v1/accounts/connect` with each `account_id` gives the link.\n- `idempotency_key_reused`: the `Idempotency-Key` was used in the last 24 hours for a different request; use a new key.",
         "headers": {
           "X-RateLimit-Limit": {
             "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -3975,6 +5568,37 @@
             }
           }
         }
+      },
+      "PlatformError": {
+        "description": "`platform_error`: the platform failed or refused while Postatron read or answered comments and messages, listed or made Pinterest boards, or asked TikTok for the creator's settings. Nothing was changed on Postatron's side. Try again in a moment; the message says more when the platform did.",
+        "headers": {
+          "X-RateLimit-Limit": {
+            "$ref": "#/components/headers/X-RateLimit-Limit"
+          },
+          "X-RateLimit-Remaining": {
+            "$ref": "#/components/headers/X-RateLimit-Remaining"
+          },
+          "X-RateLimit-Reset": {
+            "$ref": "#/components/headers/X-RateLimit-Reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            },
+            "examples": {
+              "window_closed": {
+                "value": {
+                  "error": {
+                    "code": "platform_error",
+                    "message": "Instagram refused the message: a reply is allowed only within 24 hours of the person's last message."
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "schemas": {
@@ -4052,7 +5676,8 @@
               "reconnect_required",
               "conflict",
               "idempotency_key_reused",
-              "idempotency_key_in_use"
+              "idempotency_key_in_use",
+              "platform_error"
             ]
           },
           "message": {
@@ -4537,6 +6162,10 @@
               "type": "string"
             },
             "description": "Takes accounts off the post. At least one must remain unless the post stays a draft."
+          },
+          "queue": {
+            "type": "string",
+            "description": "Moves a scheduled post into a queue of its profile (the queue's name or id), in that queue's next free slot. Send it on its own: with any other change the request is refused."
           },
           "profile": {
             "type": "string",
@@ -5040,6 +6669,208 @@
           "hint"
         ]
       },
+      "MoveAccountRequest": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "string",
+            "description": "Where the account goes: a profile's id, or its name ignoring case. It must have no account on the same platform yet."
+          }
+        },
+        "required": [
+          "profile"
+        ]
+      },
+      "DisconnectAccountResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The account's id."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True."
+          },
+          "message": {
+            "type": "string",
+            "description": "What happens to posts still scheduled to it: they fail on this account when they come due. Left out when there are none."
+          }
+        },
+        "required": [
+          "id",
+          "disconnected"
+        ]
+      },
+      "PinterestBoard": {
+        "type": "object",
+        "description": "A board on a Pinterest account.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The board's id."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "description": {
+            "type": "string",
+            "description": "Its description, when it has one."
+          },
+          "privacy": {
+            "type": "string",
+            "description": "Who can see it.",
+            "enum": [
+              "PUBLIC",
+              "PROTECTED",
+              "SECRET"
+            ]
+          },
+          "pin_count": {
+            "type": "integer",
+            "description": "How many Pins it holds."
+          },
+          "image_url": {
+            "type": "string",
+            "description": "Its cover picture, when it has one.",
+            "format": "uri"
+          },
+          "default": {
+            "type": "boolean",
+            "description": "True for the account's default board, where Pins go when a post names none."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "privacy",
+          "pin_count",
+          "default"
+        ]
+      },
+      "PinterestBoardList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PinterestBoard"
+            },
+            "description": "The account's boards."
+          },
+          "default_board_id": {
+            "type": "string",
+            "description": "The account's default board. Left out when it has none."
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "CreatePinterestBoardRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Up to 50 characters. A name the account already has answers with that board.",
+            "minLength": 1,
+            "maxLength": 50
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "CreatePinterestBoardResponse": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "$ref": "#/components/schemas/PinterestBoard"
+          },
+          "default_board_id": {
+            "type": "string",
+            "description": "The account's default board now: the new one when the account had none before."
+          }
+        },
+        "required": [
+          "board"
+        ]
+      },
+      "SetDefaultBoardRequest": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "One of the account's boards, by id or by name ignoring case."
+          }
+        },
+        "required": [
+          "board"
+        ]
+      },
+      "TikTokCreatorInfo": {
+        "type": "object",
+        "description": "What TikTok lets this creator do right now, which a direct post must respect.",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "description": "The account's id."
+          },
+          "nickname": {
+            "type": "string",
+            "description": "The creator's name on TikTok, which a post should show as who it is posted as."
+          },
+          "username": {
+            "type": "string",
+            "description": "The creator's handle."
+          },
+          "avatar_url": {
+            "type": "string",
+            "description": "Their picture, when TikTok gives one.",
+            "format": "uri"
+          },
+          "privacy_level_options": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "public_to_everyone",
+                "mutual_follow_friends",
+                "follower_of_creator",
+                "self_only"
+              ]
+            },
+            "description": "The values `tiktok.privacy` may take for this creator now."
+          },
+          "comment_disabled": {
+            "type": "boolean",
+            "description": "True when the creator has turned comments off, so `tiktok.disable_comment` must be true."
+          },
+          "duet_disabled": {
+            "type": "boolean",
+            "description": "True when the creator has turned Duet off."
+          },
+          "stitch_disabled": {
+            "type": "boolean",
+            "description": "True when the creator has turned Stitch off."
+          },
+          "max_video_duration_sec": {
+            "type": "integer",
+            "description": "The longest video, in seconds, the creator may post."
+          }
+        },
+        "required": [
+          "account_id",
+          "nickname",
+          "username",
+          "privacy_level_options",
+          "comment_disabled",
+          "duet_disabled",
+          "stitch_disabled",
+          "max_video_duration_sec"
+        ]
+      },
       "Profile": {
         "type": "object",
         "description": "A group of connected accounts, usually one brand or client.",
@@ -5479,6 +7310,570 @@
         "required": [
           "id",
           "deleted"
+        ]
+      },
+      "Automation": {
+        "type": "object",
+        "description": "A comment-to-DM automation: when someone comments one of its keywords on a post of its account, Postatron sends them `reply` by private message, once per comment. It runs on an Instagram account or a Facebook Page, and answers only comments made after it was created.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The automation's id."
+          },
+          "account_id": {
+            "type": "string",
+            "description": "The Instagram account or Facebook Page it watches."
+          },
+          "platform": {
+            "$ref": "#/components/schemas/Platform",
+            "description": "`instagram` or `facebook`."
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Matched anywhere in a comment, ignoring case."
+          },
+          "reply": {
+            "type": "string",
+            "description": "The private message sent to whoever comments a keyword."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "False while it is switched off."
+          },
+          "matched": {
+            "type": "integer",
+            "description": "How many comments have contained a keyword."
+          },
+          "sent": {
+            "type": "integer",
+            "description": "How many DMs went out. The gap from `matched` is the platform refusing a send: a comment more than 7 days old, one already answered privately, or DMs closed."
+          },
+          "last_error": {
+            "type": "string",
+            "description": "The most recent send the platform refused. Left out when none was."
+          },
+          "created_at": {
+            "type": "string",
+            "description": "When it was created.",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "When it last changed.",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "account_id",
+          "platform",
+          "keywords",
+          "reply",
+          "enabled",
+          "matched",
+          "sent",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "AutomationList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Automation"
+            },
+            "description": "The automations, oldest first."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "How many automations the plan includes, switched-off ones counted."
+          }
+        },
+        "required": [
+          "data",
+          "limit"
+        ]
+      },
+      "CreateAutomationRequest": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "description": "The Instagram account or Facebook Page to watch, from `GET /v1/accounts`."
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "description": "1 to 10 keywords, each up to 80 characters, matched anywhere in a comment, ignoring case.",
+            "minItems": 1,
+            "maxItems": 10
+          },
+          "reply": {
+            "type": "string",
+            "description": "The DM, up to 900 characters.",
+            "minLength": 1,
+            "maxLength": 900
+          },
+          "paused": {
+            "type": "boolean",
+            "description": "Create it switched off."
+          }
+        },
+        "required": [
+          "account_id",
+          "keywords",
+          "reply"
+        ]
+      },
+      "UpdateAutomationRequest": {
+        "type": "object",
+        "description": "Changes to an automation. What is left out keeps its value.",
+        "properties": {
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "description": "Replaces every keyword: 1 to 10, each up to 80 characters.",
+            "minItems": 1,
+            "maxItems": 10
+          },
+          "reply": {
+            "type": "string",
+            "description": "A new DM, up to 900 characters.",
+            "minLength": 1,
+            "maxLength": 900
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "`false` switches it off; `true` switches it on again."
+          }
+        }
+      },
+      "DeleteAutomationResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The automation's id."
+          },
+          "deleted": {
+            "type": "boolean",
+            "description": "True."
+          }
+        },
+        "required": [
+          "id",
+          "deleted"
+        ]
+      },
+      "InboxPerson": {
+        "type": "object",
+        "description": "The other side of a comment or a conversation.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Their id on the platform."
+          },
+          "name": {
+            "type": "string",
+            "description": "Their name."
+          },
+          "username": {
+            "type": "string",
+            "description": "Their handle."
+          },
+          "avatar_url": {
+            "type": "string",
+            "description": "Their picture, when the platform gives one.",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "username"
+        ]
+      },
+      "InboxAccount": {
+        "type": "object",
+        "description": "Whether an account's comments or messages could be read, and if not, why.",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "description": "The account's id."
+          },
+          "platform": {
+            "$ref": "#/components/schemas/Platform"
+          },
+          "username": {
+            "type": "string",
+            "description": "The account's handle."
+          },
+          "supported": {
+            "type": "boolean",
+            "description": "False for a platform Postatron does not read this from. X is never read, because X bills every read."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the platform is not supported."
+          },
+          "error": {
+            "type": "string",
+            "description": "Why reading the account failed."
+          },
+          "reconnect_required": {
+            "type": "boolean",
+            "description": "True when the account must be connected again before it can be read; `POST /v1/accounts/connect` with its `account_id` gives the link."
+          }
+        },
+        "required": [
+          "account_id",
+          "platform",
+          "username",
+          "supported",
+          "reconnect_required"
+        ]
+      },
+      "InboxPost": {
+        "type": "object",
+        "description": "A recent post with its comment count, the way into its comments.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The platform's id for the post, which `GET /v1/inbox/comments` takes as `post_id`."
+          },
+          "account_id": {
+            "type": "string",
+            "description": "The account it was posted from."
+          },
+          "platform": {
+            "$ref": "#/components/schemas/Platform"
+          },
+          "username": {
+            "type": "string",
+            "description": "That account's handle."
+          },
+          "text": {
+            "type": "string",
+            "description": "The post's text."
+          },
+          "url": {
+            "type": "string",
+            "description": "The post on the platform, when it has an address.",
+            "format": "uri"
+          },
+          "published_at": {
+            "type": "string",
+            "description": "When it was published.",
+            "format": "date-time"
+          },
+          "comments": {
+            "type": "integer",
+            "description": "How many comments it has."
+          },
+          "likes": {
+            "type": "integer",
+            "description": "How many likes it has."
+          }
+        },
+        "required": [
+          "id",
+          "account_id",
+          "platform",
+          "username",
+          "text",
+          "published_at",
+          "comments",
+          "likes"
+        ]
+      },
+      "InboxPostList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxPost"
+            },
+            "description": "The posts, newest first."
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxAccount"
+            },
+            "description": "Each account asked about, and whether it could be read."
+          }
+        },
+        "required": [
+          "data",
+          "accounts"
+        ]
+      },
+      "Comment": {
+        "type": "object",
+        "description": "A comment on a post, with its replies.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The comment's id on the platform."
+          },
+          "parent_id": {
+            "type": "string",
+            "description": "The comment it answers, for a reply."
+          },
+          "author": {
+            "$ref": "#/components/schemas/InboxPerson"
+          },
+          "text": {
+            "type": "string",
+            "description": "What it says."
+          },
+          "created_at": {
+            "type": "string",
+            "description": "When it was written.",
+            "format": "date-time"
+          },
+          "likes": {
+            "type": "integer",
+            "description": "How many likes it has."
+          },
+          "is_own": {
+            "type": "boolean",
+            "description": "True for a comment the connected account wrote."
+          },
+          "replies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comment"
+            },
+            "description": "Replies to it, oldest first."
+          }
+        },
+        "required": [
+          "id",
+          "author",
+          "text",
+          "created_at",
+          "likes",
+          "is_own"
+        ]
+      },
+      "CommentList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comment"
+            },
+            "description": "The comments."
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "ReplyToCommentRequest": {
+        "type": "object",
+        "description": "A public reply on a post, as the account.",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "description": "The connected account that replies, the one the post belongs to."
+          },
+          "post_id": {
+            "type": "string",
+            "description": "The platform's id for the post, from `GET /v1/inbox/posts`."
+          },
+          "parent_id": {
+            "type": "string",
+            "description": "The comment being answered. Left out, the reply is a new comment on the post."
+          },
+          "text": {
+            "type": "string",
+            "description": "The reply.",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "account_id",
+          "post_id",
+          "text"
+        ]
+      },
+      "Conversation": {
+        "type": "object",
+        "description": "A direct-message thread with one other person.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The conversation's id, which `GET /v1/inbox/messages` takes as `conversation_id`."
+          },
+          "account_id": {
+            "type": "string",
+            "description": "The connected account it belongs to."
+          },
+          "platform": {
+            "$ref": "#/components/schemas/Platform"
+          },
+          "username": {
+            "type": "string",
+            "description": "That account's handle."
+          },
+          "participant": {
+            "$ref": "#/components/schemas/InboxPerson"
+          },
+          "last_message": {
+            "type": "string",
+            "description": "The newest message's text."
+          },
+          "last_message_at": {
+            "type": "string",
+            "description": "When the newest message was sent.",
+            "format": "date-time"
+          },
+          "unread": {
+            "type": "integer",
+            "description": "How many messages are unread."
+          }
+        },
+        "required": [
+          "id",
+          "account_id",
+          "platform",
+          "username",
+          "participant",
+          "last_message",
+          "last_message_at",
+          "unread"
+        ]
+      },
+      "ConversationList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Conversation"
+            },
+            "description": "The conversations, newest first."
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxAccount"
+            },
+            "description": "Each account asked about, and whether it could be read."
+          }
+        },
+        "required": [
+          "data",
+          "accounts"
+        ]
+      },
+      "Message": {
+        "type": "object",
+        "description": "One direct message.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The message's id on the platform."
+          },
+          "text": {
+            "type": "string",
+            "description": "What it says."
+          },
+          "sent_at": {
+            "type": "string",
+            "description": "When it was sent.",
+            "format": "date-time"
+          },
+          "from_me": {
+            "type": "boolean",
+            "description": "True for a message the connected account sent."
+          },
+          "automated": {
+            "type": "boolean",
+            "description": "True for a message a Postatron automation sent."
+          },
+          "notice": {
+            "type": "boolean",
+            "description": "True for a line the platform itself put in the thread."
+          },
+          "sender_name": {
+            "type": "string",
+            "description": "Who sent it, when the platform says."
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "description": "Addresses of files sent with it."
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "sent_at",
+          "from_me"
+        ]
+      },
+      "MessageList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            },
+            "description": "The messages, oldest first."
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "SendMessageRequest": {
+        "type": "object",
+        "description": "A reply in a conversation that already exists, as the account. Instagram and Facebook allow one only within 24 hours of the person's last message.",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "description": "The connected account that sends it."
+          },
+          "conversation_id": {
+            "type": "string",
+            "description": "The conversation, from `GET /v1/inbox/conversations`."
+          },
+          "recipient_id": {
+            "type": "string",
+            "description": "The other person's id, `participant.id` in the conversation, when the platform needs them named."
+          },
+          "text": {
+            "type": "string",
+            "description": "The message.",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "account_id",
+          "conversation_id",
+          "text"
         ]
       },
       "UsageReport": {

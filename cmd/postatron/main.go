@@ -112,6 +112,22 @@ func newRootCommand(stdout, stderr io.Writer) (*cobra.Command, *globals) {
 		newCreateUploadCommand(g),
 		newGetUploadCommand(g),
 		newWebhooksCommand(g),
+		newListAutomationsCommand(g),
+		newCreateAutomationCommand(g),
+		newUpdateAutomationCommand(g),
+		newDeleteAutomationCommand(g),
+		newListInboxPostsCommand(g),
+		newListCommentsCommand(g),
+		newReplyToCommentCommand(g),
+		newListConversationsCommand(g),
+		newListMessagesCommand(g),
+		newSendMessageCommand(g),
+		newListPinterestBoardsCommand(g),
+		newCreatePinterestBoardCommand(g),
+		newSetDefaultPinterestBoardCommand(g),
+		newGetTikTokCreatorInfoCommand(g),
+		newMoveAccountCommand(g),
+		newDisconnectAccountCommand(g),
 	)
 	return root, g
 }
@@ -216,6 +232,16 @@ func (f *platformFlags) register(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&f.community, "community", "", "X Community id or link to post into")
 	cmd.Flags().StringVar(&f.igType, "instagram-type", "", "Instagram post type: auto, feed, story, reel or carousel")
 	cmd.Flags().StringVar(&f.firstComment, "first-comment", "", "Instagram first comment")
+}
+
+// any reports whether any platform option flag was given.
+func (f *platformFlags) any(cmd *cobra.Command) bool {
+	for _, name := range []string{"options", "thread", "poll", "poll-minutes", "reply-settings", "community", "instagram-type", "first-comment"} {
+		if cmd.Flags().Changed(name) {
+			return true
+		}
+	}
+	return false
 }
 
 // options is the shape --options takes.
@@ -453,24 +479,38 @@ func newDeletePostsCommand(g *globals) *cobra.Command {
 
 func newUpdatePostCommand(g *globals) *cobra.Command {
 	var (
-		content, scheduledAt, profile         string
+		content, scheduledAt, profile, queue  string
 		addPlatforms, addAccounts, removeAccs []string
 		publishNow                            bool
 		options                               platformFlags
 	)
 	cmd := &cobra.Command{
 		Use:   "update-post <id>",
-		Short: "Change a draft or scheduled post, or schedule or publish a draft",
+		Short: "Change a draft or scheduled post, schedule or publish a draft, or move a post into a queue",
 		Example: `  postatron update-post p_123 --add-platforms instagram
   postatron update-post p_123 --scheduled-at 2026-09-10T10:00:00Z
   postatron update-post p_456 --add-platforms linkedin --publish-now
-  postatron update-post p_123 --content "New wording" --remove-account-ids 1234567890`,
+  postatron update-post p_123 --content "New wording" --remove-account-ids 1234567890
+  postatron update-post p_123 --queue "Weekday mornings"`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if publishNow && scheduledAt != "" {
 				return usageError("--publish-now and --scheduled-at cannot be used together")
 			}
-			req := apiv1.UpdatePostRequest{AddPlatforms: addPlatforms, AddAccountIDs: addAccounts, RemoveAccountIDs: removeAccs, Profile: profile, PublishNow: publishNow}
+			if strings.TrimSpace(queue) != "" {
+				// The API takes a queue only on its own: the move changes when the
+				// post goes out and nothing else.
+				for _, name := range []string{"content", "scheduled-at", "publish-now", "add-platforms", "add-account-ids", "remove-account-ids", "profile"} {
+					if cmd.Flags().Changed(name) {
+						return usageError("--queue moves the post and nothing else, so it cannot be used with --" + name)
+					}
+				}
+				if options.any(cmd) {
+					return usageError("--queue moves the post and nothing else, so it cannot be used with platform options")
+				}
+			}
+			req := apiv1.UpdatePostRequest{AddPlatforms: addPlatforms, AddAccountIDs: addAccounts, RemoveAccountIDs: removeAccs, Profile: profile, PublishNow: publishNow,
+				Queue: strings.TrimSpace(queue)}
 			opts, err := options.build()
 			if err != nil {
 				return err
@@ -504,6 +544,7 @@ func newUpdatePostCommand(g *globals) *cobra.Command {
 	cmd.Flags().StringSliceVar(&addAccounts, "add-account-ids", nil, "specific account ids to add")
 	cmd.Flags().StringSliceVar(&removeAccs, "remove-account-ids", nil, "account ids to take off the post")
 	cmd.Flags().StringVar(&profile, "profile", "", "profile name or id that --add-platforms means")
+	cmd.Flags().StringVar(&queue, "queue", "", "move a scheduled post into this queue's next free slot (name or id); on its own")
 	options.register(cmd)
 	return cmd
 }

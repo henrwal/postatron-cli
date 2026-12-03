@@ -1,6 +1,6 @@
 ---
 name: postatron
-description: Schedule, publish and manage social media posts through Postatron on X, LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube and Pinterest, and read how they performed. Use when someone asks to post or schedule something to social media ("schedule this to LinkedIn and X tomorrow at 9am"), to see or cancel scheduled posts, to check whether a post went out, or to look at engagement, reach or plan usage.
+description: Schedule, publish and manage social media posts through Postatron on X, LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube and Pinterest, and read how they performed. Use when someone asks to post or schedule something to social media ("schedule this to LinkedIn and X tomorrow at 9am"), to see or cancel scheduled posts, to check whether a post went out, to look at engagement, reach or plan usage, to read or answer comments and DMs, or to set up a comment-to-DM automation.
 ---
 
 # Postatron
@@ -99,7 +99,7 @@ Use them when the person asks; never add one they did not ask for.
 - **Who can reply on X**: `x.reply_settings` is `following`, `mentioned_users`, `subscribers` or `verified`.
 - **Different wording per platform**: `x.content` replaces the text on X, `instagram.caption` on Instagram. Use these rather than separate posts.
 - **Instagram**: `post_type` (`reel`, `story`, `carousel`, `feed`), `first_comment` (hashtags often go here), `collaborators` (up to 3 usernames), `trial_reel` (`manual` or `performance`), `image_shape` (`square`, `portrait` or `landscape`, cropped from the centre; left out, an image keeps its shape unless Instagram would refuse it).
-- **TikTok**: `title` is a video's caption (up to 2,200) or a photo post's title (up to 90), and `description` a photo post's text (up to 4,000). To publish directly, TikTok needs `privacy`, `disable_comment`, `commercial_content` and `music_usage_confirmed`, plus `disable_duet` and `disable_stitch` for a video; `auto_add_music` (photos) and `ai_generated` are optional. Ask the person for privacy and the commercial disclosure, and show them TikTok's declaration, "By posting, you agree to TikTok's Music Usage Confirmation" (with branded content, "...TikTok's Branded Content Policy and Music Usage Confirmation"), before setting `music_usage_confirmed`; never choose those for them. `draft: true`, or leaving `tiktok` out, sends the post to their TikTok inbox to finish in the app instead; a draft takes only `title` and `description` on photos, and nothing on a video.
+- **TikTok**: before a direct post, call `get_tiktok_creator_info` for the account and offer only the privacy levels it lists, say which interactions the creator has turned off, and check the video is no longer than `max_video_duration_sec`. `title` is a video's caption (up to 2,200) or a photo post's title (up to 90), and `description` a photo post's text (up to 4,000). To publish directly, TikTok needs `privacy`, `disable_comment`, `commercial_content` and `music_usage_confirmed`, plus `disable_duet` and `disable_stitch` for a video; `auto_add_music` (photos) and `ai_generated` are optional. Ask the person for privacy and the commercial disclosure, and show them TikTok's declaration, "By posting, you agree to TikTok's Music Usage Confirmation" (with branded content, "...TikTok's Branded Content Policy and Music Usage Confirmation"), before setting `music_usage_confirmed`; never choose those for them. `draft: true`, or leaving `tiktok` out, sends the post to their TikTok inbox to finish in the app instead; a draft takes only `title` and `description` on photos, and nothing on a video.
 - **YouTube**: `title` (up to 100 characters, defaults to the first line), `description` (replaces the text), `privacy` (`public` by default, `unlisted` or `private`), `made_for_kids`, `tags`, `category_id` and `thumbnail_url`. YouTube asks every uploader whether a video is made for kids: ask the person rather than choosing. No `<` or `>` in a title or description. `first_comment` is not available on YouTube yet and is refused, so leave it out. A custom thumbnail needs a verified channel; if it is refused the video still goes up, and the delivery is `published` with `warning: true` and an `error` saying why.
 - **Pinterest**: every Pin is saved to a board: `pinterest.board`, by the board's name or id, or `pinterest.boards` (each account id to its board) for several Pinterest accounts. Use the board the person named. If they named none, the account's default board is used when it has one (`default_board_id` in `list_accounts`); otherwise ask. An unknown board is refused and the error lists the account's boards (`details.boards`), so offer those names rather than guessing; no board and no default gets the same list. `title` (up to 100 characters, by default the first line of the text), `description` (up to 800, replacing the text) and `link` (where the Pin leads) are optional. Only Pinterest business accounts can be connected; a free one will do.
 
@@ -111,6 +111,44 @@ Use them when the person asks; never add one they did not ask for.
 `update_queue` changes a queue by name or id, and `active: false` pauses it.
 New `slots` or `timezone` leave the posts already in the queue at their times; pass `move_posts: true` to move them onto the new slots, and report the `rescheduled` counts back.
 `delete_queue` removes one; posts it placed stay scheduled.
+To move a post that is already scheduled into a queue ("put it in my weekday queue instead"), call `update_post` with `queue` alone, the queue's name or id: it takes that queue's next free slot.
+The queue must be active and in the post's profile, and `queue` goes on its own; change the text or accounts in a separate `update_post`.
+
+## Comments and direct messages
+
+`list_inbox_posts` lists recent posts with their comment counts, read live from Instagram, Facebook, Threads and Bluesky; `list_comments` reads one post's comments, with the account and the post's id from that list (the platform's id, not a Postatron post id).
+`list_conversations` and `list_messages` read direct messages on Instagram, Facebook Pages and Bluesky.
+X is never read, because X bills every read.
+`accounts` in the answer says which accounts could not be read, and why; report that rather than saying an account has no comments.
+
+`reply_to_comment` (public, as the account) and `send_message` (a direct message) reach real people the moment they run.
+**Before either, show the person the exact words and where they go (the comment or the person they answer, and the account they come from), and wait for their yes.**
+Draft a reply when asked, but never send one they have not seen, and never reply to several comments or people in one go without showing each.
+Instagram and Facebook let a business answer a direct message only within 24 hours of the person's last one; a later reply is refused with `platform_error`.
+
+## DM automations
+
+A comment-to-DM automation watches an Instagram account or Facebook Page: anyone who comments one of its keywords on the account's posts is sent its reply by private message, once per comment, for comments made from then on.
+`list_automations` shows each one with its keywords, reply, whether it is on, how many comments matched and how many DMs went out, and `limit`, how many the plan includes (switched-off ones counted).
+**`create_automation` sends real messages to real people, possibly many of them: show the person the account, the keywords and the exact reply, and get their yes before creating it.**
+Keywords (1 to 10, each up to 80 characters) are matched anywhere in a comment, ignoring case, so a short or common word such as "hi" will match far more than they expect; say so.
+The reply is up to 900 characters, in the person's own words.
+`update_automation` changes the keywords or reply, or switches it off and on with `enabled`; confirm a new reply's words first.
+`delete_automation` stops it at once; DMs it already sent stay sent.
+
+## Pinterest boards
+
+`list_pinterest_boards` shows a Pinterest account's boards, read from Pinterest, with the default marked; use it to offer the person their boards rather than guessing a name.
+`create_pinterest_board` makes a public board; a name the account already has answers with that board, and a new board becomes the default when the account has none.
+`set_default_pinterest_board` chooses where a post goes when it names no board; confirm it first, since every later post without a board goes there.
+
+## Moving or disconnecting an account
+
+`move_account` moves a connected account into another profile, which must not already have an account on that platform.
+Queues and scheduled posts follow profiles, so confirm with the person first.
+`disconnect_account` removes an account from Postatron. Nothing on the platform changes, but posts still scheduled to it fail on that account when they come due, and connecting it again needs the person to sign in.
+Check `list_posts` with `status: scheduled` first, tell the person what will fail, and get their yes.
+Only the account's owner can do either; a team member's connection is refused with `workspace_forbidden`.
 
 ## Everything else
 
@@ -132,6 +170,16 @@ New `slots` or `timezone` leave the posts already in the queue at their times; p
 | Sign an account in again | `connect_account` with `account_id` | `connect-account --account-id <id>` |
 | Make, rename or delete a profile (one per brand or client) | `create_profile`, `update_profile`, `delete_profile` | `create-profile`, `rename-profile`, `delete-profile` |
 | Let someone with no Postatron login (an app's own customer) connect an account | `create_connect_session`, then `get_connect_session` to confirm | `create-connect-session`, `get-connect-session` |
+| Move a scheduled post into a queue | `update_post` with `queue` | `update-post <id> --queue <queue>` |
+| Read comments on recent posts | `list_inbox_posts`, then `list_comments` | `list-inbox-posts`, `list-comments <post-id> --account-id <id>` |
+| Answer a comment (confirm the words first) | `reply_to_comment` | `reply-to-comment <post-id>` |
+| Read direct messages | `list_conversations`, then `list_messages` | `list-conversations`, `list-messages <conversation-id> --account-id <id>` |
+| Answer a direct message (confirm the words first) | `send_message` | `send-message <conversation-id>` |
+| Comment-to-DM automations | `list_automations`, `create_automation`, `update_automation`, `delete_automation` | `list-automations`, `create-automation`, `update-automation`, `delete-automation` |
+| A Pinterest account's boards | `list_pinterest_boards`, `create_pinterest_board`, `set_default_pinterest_board` | `list-pinterest-boards`, `create-pinterest-board`, `set-default-pinterest-board` |
+| What TikTok lets a creator post now | `get_tiktok_creator_info` | `get-tiktok-creator-info <id>` |
+| Move an account to another profile | `move_account` | `move-account <id> <profile>` |
+| Disconnect an account | `disconnect_account` | `disconnect-account <id>` |
 | How posts are doing | `get_analytics` (`range` 7d, 30d, 90d or 365d; optional `profile`, `platform`) | `get-analytics` |
 | X posts left this month (other posts are unlimited) | `get_usage` | `get-usage` |
 
@@ -172,10 +220,12 @@ A post or edit to an account that cannot post is refused up front with `reconnec
 | `plan_upgrade_required` | The plan does not include it (webhooks are Growth and Scale only). Tell the person which plans do, from `details.plans`, and give them the plans link; do not retry. |
 | `workspace_forbidden` | The key or connection works in a team they are no longer on. Tell them to reconnect, or make a key in their own account. |
 | `reconnect_required` | An account cannot post until it is signed in again. Call `connect_account` with each id in `details.account_ids`, give the person the link, and try again once they say it is done. |
-| `conflict` | The post is not in a state for that: it already started publishing, or (for `retry_post`) nothing on it failed. Read the message and tell the person. |
+| `conflict` | The post is not in a state for that: it already started publishing, or (for `retry_post`) nothing on it failed. For `move_account`, the profile already has an account on that platform. Read the message and tell the person. |
+| `platform_error` | The platform failed or refused while reading or answering comments and messages, listing boards or reading TikTok's options; the message says more when the platform did. Try once more in a moment, then tell the person. |
 
 ## Do not
 
 - Post to test anything. Every post is real and public on the person's accounts.
+- Send a comment reply or a direct message, or create an automation, that the person has not seen word for word and agreed to. They reach real people at once.
 - Retry a `create_post` that may have succeeded (a timeout, for example). Check `list_posts` first, or you publish twice. To send a failed post again, use `retry_post`, never a second `create_post`.
 - Invent account ids or profile names. Use what `list_profiles` returns.

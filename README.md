@@ -95,6 +95,7 @@ postatron get-post <id>
 postatron delete-post <id>
 postatron delete-posts <id> <id>
 postatron update-post <id> --add-platforms instagram
+postatron update-post <id> --queue "Weekday mornings"
 postatron retry-post <id>
 postatron list-events --range 24h --status error
 postatron list-accounts
@@ -105,6 +106,16 @@ postatron create-connect-session --profile "Acme Ltd" --platforms instagram --re
 postatron list-queues
 postatron create-queue --name "Weekday mornings" --timezone Europe/London --slots "mon 09:00,wed 09:00"
 postatron create-post --content "Whenever there's room" --platforms x --queue "Weekday mornings"
+postatron list-inbox-posts --range 7d
+postatron list-comments <post-id> --account-id <id>
+postatron reply-to-comment <post-id> --account-id <id> --parent-id <comment-id> --text "Thanks!"
+postatron list-conversations
+postatron send-message <conversation-id> --account-id <id> --text "Yes, it's in stock"
+postatron create-automation --account-id <id> --keywords PRICE --reply "Here's the link: https://example.com/shop"
+postatron list-pinterest-boards <id>
+postatron get-tiktok-creator-info <id>
+postatron move-account <id> "Acme Ltd"
+postatron disconnect-account <id>
 postatron get-usage
 postatron get-analytics --range 7d
 postatron create-upload --purpose "photo for Tuesday"

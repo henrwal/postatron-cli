@@ -9,13 +9,19 @@ The MCP server (remote at `https://api.postatron.com/mcp`, or local as `postatro
 | `POST` | `/v1/posts` | Create a post; `scheduled_at` schedules it, `queue` puts it in a queue's next free slot | `posts:write` |
 | `GET` | `/v1/posts` | List posts, filter by status, platform, profile and date | `posts:read` |
 | `GET` | `/v1/posts/{id}` | One post with per-platform delivery status | `posts:read` |
-| `PATCH` | `/v1/posts/{id}` | Change a draft or scheduled post, or publish it now | `posts:write` |
+| `PATCH` | `/v1/posts/{id}` | Change a draft or scheduled post, publish it now, or move it into a queue | `posts:write` |
 | `DELETE` | `/v1/posts/{id}` | Delete a post; a published one is only removed from Postatron | `posts:write` |
 | `POST` | `/v1/posts/bulk-delete` | Delete up to 100 posts at once | `posts:write` |
 | `POST` | `/v1/posts/{id}/retry` | Send a failed post again to the accounts it failed on | `posts:write` |
 | `GET` | `/v1/events` | The event log: post outcomes, account changes and API calls | `posts:read` |
 | `GET` | `/v1/accounts` | Connected social accounts and their profiles | `accounts:read` |
 | `POST` | `/v1/accounts/connect` | A link the person opens to connect an account, or sign one in again | `accounts:read` |
+| `DELETE` | `/v1/accounts/{id}` | Disconnect an account | `posts:write` |
+| `PUT` | `/v1/accounts/{id}/profile` | Move an account to another profile | `posts:write` |
+| `GET` | `/v1/accounts/{id}/pinterest/boards` | A Pinterest account's boards, read from Pinterest | `accounts:read` |
+| `POST` | `/v1/accounts/{id}/pinterest/boards` | Create a public board on a Pinterest account | `posts:write` |
+| `PUT` | `/v1/accounts/{id}/pinterest/default-board` | Choose a Pinterest account's default board | `posts:write` |
+| `GET` | `/v1/accounts/{id}/tiktok/creator-info` | What TikTok lets this creator post right now | `accounts:read` |
 | `GET` | `/v1/profiles` | Profiles and the accounts in each | `accounts:read` |
 | `POST` | `/v1/profiles` | Create a profile, such as one per customer | `posts:write` |
 | `PATCH` | `/v1/profiles/{id}` | Rename a profile | `posts:write` |
@@ -26,6 +32,16 @@ The MCP server (remote at `https://api.postatron.com/mcp`, or local as `postatro
 | `POST` | `/v1/queues` | Create a queue | `posts:write` |
 | `PATCH` | `/v1/queues/{id}` | Change, pause or resume a queue | `posts:write` |
 | `DELETE` | `/v1/queues/{id}` | Delete a queue | `posts:write` |
+| `GET` | `/v1/automations` | Comment-to-DM automations and how each is doing | `posts:read` |
+| `POST` | `/v1/automations` | Create a comment-to-DM automation | `posts:write` |
+| `PATCH` | `/v1/automations/{id}` | Change an automation, or switch it off or on | `posts:write` |
+| `DELETE` | `/v1/automations/{id}` | Delete an automation | `posts:write` |
+| `GET` | `/v1/inbox/posts` | Recent posts with their comment counts, read live | `posts:read` |
+| `GET` | `/v1/inbox/comments` | One post's comments and replies | `posts:read` |
+| `POST` | `/v1/inbox/comments` | Reply to a comment, or comment on a post, as the account | `posts:write` |
+| `GET` | `/v1/inbox/conversations` | Direct-message conversations, newest first | `posts:read` |
+| `GET` | `/v1/inbox/messages` | One conversation's messages | `posts:read` |
+| `POST` | `/v1/inbox/messages` | Reply in a direct-message conversation | `posts:write` |
 | `GET` | `/v1/usage` | Posts per platform, and the X caps used and remaining | `usage:read` |
 | `GET` | `/v1/analytics` | Engagement, reach, followers and best posts | `posts:read` |
 | `POST` | `/v1/media/uploads` | A link a person uses to attach a file from their device | `posts:write` |
@@ -136,7 +152,7 @@ Limits are per API key (per user and client for OAuth), counted in fixed one-min
 
 | Class | Requests per minute |
 | --- | --- |
-| Writes (`POST`, `PATCH`, `DELETE`) | 30 |
+| Writes (`POST`, `PUT`, `PATCH`, `DELETE`) | 30 |
 | Reads (`GET`) | 60 |
 | Upload sessions (`POST /v1/media/uploads`) | 120 |
 
@@ -165,19 +181,20 @@ Non-2xx responses share one envelope:
 | --- | --- | --- |
 | 400 | `validation_error` | A `media_urls` entry could not be fetched, is not public, is too large or is not an image or video |
 | 401 | `unauthorized` | Missing, malformed, unknown or revoked key |
-| 402 | `quota_exceeded` | A plan cap reached: X posts or X posts with a link this month (`details.resource` `x_posts` or `x_link_posts`), connected accounts or queues |
+| 402 | `quota_exceeded` | A plan cap reached: X posts or X posts with a link this month (`details.resource` `x_posts` or `x_link_posts`), connected accounts, profiles, queues or automations |
 | 403 | `insufficient_scope` | Key lacks the scope |
 | 403 | `subscription_required` | No active plan; `details.plans_url` is where to choose one |
 | 403 | `plan_upgrade_required` | The plan does not include it, such as webhooks on Starter; `details.plans` names the plans that do and `details.plans_url` is where to change |
 | 403 | `workspace_forbidden` | A team workspace key whose holder is no longer on the team, or one asking for something only the owner may do, such as managing webhooks |
 | 404 | `not_found` | Unknown endpoint, post, queue, upload or webhook |
-| 409 | `conflict` | The post started publishing, a queue is paused or full, or a retry found nothing that failed |
+| 409 | `conflict` | The post started publishing, a queue is paused or full, a retry found nothing that failed, or a profile already has an account on that platform |
 | 409 | `idempotency_key_in_use` | A request with the same `Idempotency-Key` is still being handled; send it again in a moment |
 | 422 | `idempotency_key_reused` | The `Idempotency-Key` was used in the last 24 hours for a different request |
 | 422 | `reconnect_required` | An account the post would go to cannot post until it is connected again; `details.account_ids` names them, and `POST /v1/accounts/connect` with `account_id` gives the link |
 | 422 | `validation_error` | Bad input; `details` says which field |
 | 429 | `rate_limited` | Per-key limit hit; honour `Retry-After` |
 | 500 | `internal_error` | Something broke on our side |
+| 502 | `platform_error` | The platform failed or refused while reading or answering comments and messages, listing boards or reading TikTok's posting options; `message` says more when the platform did. Try again in a moment |
 
 ## Idempotent requests
 
@@ -489,6 +506,15 @@ A draft stays a draft until `scheduled_at` schedules it or `publish_now` publish
 A draft was counted when it was saved, so scheduling or publishing it counts nothing more unless the same request adds accounts.
 Returns the updated post.
 
+`queue` moves a scheduled post into a queue's next free slot, as `queue` on `POST /v1/posts` places a new one:
+
+```json
+{ "queue": "Weekday mornings" }
+```
+
+The queue is named by its id or name, must be active and must belong to the post's profile.
+Send it on its own: moving a post changes only when it goes out, so a `queue` with any other change is `422 validation_error`.
+
 ### POST /v1/accounts/connect
 
 Returns a link that connects one of your social accounts.
@@ -541,6 +567,95 @@ Asking for a `platform` whose account in `profile` needs reconnecting does the s
 A Pinterest account with a default board also has `default_board_id`, the board its Pins go to when a post names none.
 A post to a `reconnect_required` account is refused; `POST /v1/accounts/connect` with its `account_id` gives the link that fixes it.
 
+### DELETE /v1/accounts/{id}
+
+Disconnects an account and deletes the sign-in Postatron stored for it.
+
+```json
+{ "id": "1784140000000", "disconnected": true, "message": "2 posts still scheduled to it will fail on that account when they come due." }
+```
+
+Nothing on the platform changes, and nothing already published is deleted.
+Posts still scheduled to it fail on that account when they come due, and `message` says how many there are.
+It cannot be undone: connecting the account again needs the person to sign in (`POST /v1/accounts/connect`).
+
+### PUT /v1/accounts/{id}/profile
+
+Moves a connected account into another profile, named by its id or name.
+
+```json
+{ "profile": "Acme" }
+```
+
+Answers with the account as `GET /v1/accounts` shows it, in its new profile.
+A profile holds one account per platform, so one that already has an account on the same platform is `409 conflict`.
+
+Disconnecting and moving accounts are the owner's to do: a team workspace key gets `403 workspace_forbidden`.
+
+### GET /v1/accounts/{id}/pinterest/boards
+
+A Pinterest account's boards, read from Pinterest each time and never stored, with the default board marked.
+
+```json
+{
+  "data": [
+    { "id": "1130051731540818000", "name": "Recipes", "privacy": "PUBLIC", "pin_count": 12, "default": true },
+    { "id": "1130051731540818001", "name": "Travel", "privacy": "PUBLIC", "pin_count": 4, "default": false }
+  ],
+  "default_board_id": "1130051731540818000"
+}
+```
+
+Pass a board's `id` or `name` as `pinterest.board` on `POST /v1/posts`.
+Secret boards are not offered.
+An account that must be connected again is `422 reconnect_required`, and Pinterest failing is `502 platform_error`.
+
+### POST /v1/accounts/{id}/pinterest/boards
+
+```json
+{ "name": "Autumn recipes" }
+```
+
+Makes a public board, up to 50 characters, and answers `201` with it and the account's default board:
+
+```json
+{ "board": { "id": "1130051731540818002", "name": "Autumn recipes", "privacy": "PUBLIC", "pin_count": 0, "default": true }, "default_board_id": "1130051731540818002" }
+```
+
+A name the account already has answers with that board rather than making a second one, so asking twice is safe.
+A new board becomes the account's default when it had none.
+Postatron never changes or deletes a board.
+
+### PUT /v1/accounts/{id}/pinterest/default-board
+
+```json
+{ "board": "Autumn recipes" }
+```
+
+Chooses the board a post to this account is saved to when it names none, by id or name, and answers with the account and its new `default_board_id`.
+An unknown board is `422 validation_error` with `details.boards` listing the account's board names.
+
+### GET /v1/accounts/{id}/tiktok/creator-info
+
+Asks TikTok, at that moment, what this creator's account allows a direct post to do.
+
+```json
+{
+  "account_id": "7300000000000000000",
+  "nickname": "Acme",
+  "username": "acme",
+  "privacy_level_options": ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"],
+  "comment_disabled": false,
+  "duet_disabled": true,
+  "stitch_disabled": true,
+  "max_video_duration_sec": 600
+}
+```
+
+TikTok's rules for apps want this read before each direct post, and the person shown the choices: the privacy levels on offer (send one, lower-cased, as `tiktok.privacy`), the interactions they have turned off, and the longest video they may post.
+`POST /v1/posts` checks a post's `tiktok` settings against the same answer.
+An account that must be connected again is `422 reconnect_required`, and TikTok failing or refusing, for example because the creator has posted too often today, is `502 platform_error`.
+
 ### GET /v1/profiles
 
 ```json
@@ -579,7 +694,7 @@ Its accounts, posts and queues stay as they are.
 ### DELETE /v1/profiles/{id}
 
 Deletes a profile with no accounts in it and answers `{ "id": "8f2c1a9e", "deleted": true }`.
-While it has any, the answer is `409 conflict` with `details.account_ids`: disconnect them, or move them to another profile in the dashboard, first.
+While it has any, the answer is `409 conflict` with `details.account_ids`: disconnect them (`DELETE /v1/accounts/{id}`) or move them to another profile (`PUT /v1/accounts/{id}/profile`) first.
 The Default profile cannot be deleted (`422 validation_error`).
 
 Profiles are the account owner's to manage: a team workspace key can list them but gets `403 workspace_forbidden` for creating, renaming or deleting one.
@@ -640,6 +755,189 @@ Deletes the queue; posts it already placed stay scheduled.
 ```json
 { "id": "q7k2m9xw4a", "deleted": true, "message": "Posts it had already placed stay scheduled at their times." }
 ```
+
+### GET /v1/automations
+
+A comment-to-DM automation watches an Instagram account or a Facebook Page: when someone comments one of its keywords on one of the account's posts, Postatron sends them its reply by private message, once per comment.
+
+```json
+{
+  "data": [
+    {
+      "id": "fn_8k2m9xw4",
+      "account_id": "1784140000000",
+      "platform": "instagram",
+      "keywords": ["PRICE", "link"],
+      "reply": "Here's the link: https://example.com/shop",
+      "enabled": true,
+      "matched": 42,
+      "sent": 39,
+      "created_at": "2026-11-10T09:00:00Z",
+      "updated_at": "2026-11-10T09:00:00Z"
+    }
+  ],
+  "limit": 10
+}
+```
+
+`matched` counts comments that contained a keyword and `sent` the DMs that went out.
+The gap is the platform refusing a send (a comment more than 7 days old, one already answered privately, DMs closed), and `last_error` is the latest refusal.
+`limit` is how many automations the plan includes, switched-off ones counted.
+
+### POST /v1/automations
+
+```json
+{ "account_id": "1784140000000", "keywords": ["PRICE", "link"], "reply": "Here's the link: https://example.com/shop", "paused": false }
+```
+
+Answers `201` with the automation.
+It sends real messages to real people, so an agent should show the person the keywords and the exact reply before creating one.
+Keywords (1 to 10, each up to 80 characters) are matched anywhere in a comment, ignoring case; the reply is up to 900 characters.
+It answers only comments made after it was created, within a few minutes (at once where the platform tells Postatron about new comments), and the platform refuses a private reply to a comment more than 7 days old.
+Only Instagram accounts and Facebook Pages take automations, since theirs are the private replies that allow it.
+Past the plan's number, the answer is `402 quota_exceeded` with `details.resource` `automations`.
+
+### PATCH /v1/automations/{id}
+
+```json
+{ "reply": "New link: https://example.com/sale", "enabled": true }
+```
+
+Changes `keywords`, `reply` or `enabled`; what is left out keeps its value.
+A changed reply goes to people who comment from then on.
+A switched-off automation still counts towards the plan's number, so switching one on again never needs room.
+
+### DELETE /v1/automations/{id}
+
+Deletes the automation and answers `{ "id": "fn_8k2m9xw4", "deleted": true }`.
+It stops answering comments at once; DMs it already sent stay sent.
+
+### The inbox
+
+The inbox reads comments and direct messages live from the platforms, and answers them as the account.
+Comments are read on Instagram, Facebook, Threads and Bluesky, and direct messages on Instagram, Facebook Pages and Bluesky.
+X is never read, because X bills every read.
+Nothing read is stored.
+
+### GET /v1/inbox/posts
+
+Recent posts on the connected accounts with their comment counts: the way into a post's comments.
+
+| Query | Meaning |
+| --- | --- |
+| `account_id` | Only this connected account |
+| `platform` | Only accounts on this platform |
+| `range` | `7d`, `30d` (default) or `90d`, ending now |
+
+```json
+{
+  "data": [
+    {
+      "id": "17890000000000000",
+      "account_id": "1784140000000",
+      "platform": "instagram",
+      "username": "acme.studio",
+      "text": "New season, new shoes.",
+      "url": "https://www.instagram.com/p/...",
+      "published_at": "2026-12-01T09:00:00Z",
+      "comments": 4,
+      "likes": 87
+    }
+  ],
+  "accounts": [
+    { "account_id": "1784140000000", "platform": "instagram", "username": "acme.studio", "supported": true, "reconnect_required": false },
+    { "account_id": "1234567890", "platform": "x", "username": "acmehq", "supported": false, "reason": "X is never read.", "reconnect_required": false }
+  ]
+}
+```
+
+`id` is the platform's id for the post, not a Postatron post id.
+`accounts` says, for each account asked about, whether it could be read, and if not why: `reason` for a platform Postatron does not read, `error` for a read that failed, and `reconnect_required` for an account that must be connected again.
+One account failing does not fail the request.
+
+### GET /v1/inbox/comments
+
+`account_id` and `post_id` (from `GET /v1/inbox/posts`) are required query parameters.
+
+```json
+{
+  "data": [
+    {
+      "id": "17900000000000000",
+      "author": { "id": "17841400000000001", "name": "Ana", "username": "ana" },
+      "text": "How much?",
+      "created_at": "2026-12-01T10:12:00Z",
+      "likes": 1,
+      "is_own": false,
+      "replies": [
+        { "id": "17900000000000001", "parent_id": "17900000000000000", "author": { "id": "1784140000000", "name": "Acme", "username": "acme.studio" }, "text": "It's £20", "created_at": "2026-12-01T10:30:00Z", "likes": 0, "is_own": true }
+      ]
+    }
+  ]
+}
+```
+
+`is_own` marks comments the account itself wrote.
+
+### POST /v1/inbox/comments
+
+```json
+{ "account_id": "1784140000000", "post_id": "17890000000000000", "parent_id": "17900000000000000", "text": "It's £20, link in bio" }
+```
+
+Posts a public reply as the account, to the comment `parent_id` names, or without `parent_id` as a new comment on the post, and answers `201` with it.
+It is published at once for everyone to see.
+The text is up to the platform's own limit for a comment; the platform refusing it is `502 platform_error`.
+
+### GET /v1/inbox/conversations
+
+Direct-message conversations, newest first, narrowed by the optional `account_id` and `platform` query parameters.
+
+```json
+{
+  "data": [
+    {
+      "id": "aWdfZAG06...",
+      "account_id": "1784140000000",
+      "platform": "instagram",
+      "username": "acme.studio",
+      "participant": { "id": "17841400000000001", "name": "Ana", "username": "ana" },
+      "last_message": "Is it in stock?",
+      "last_message_at": "2026-12-02T09:00:00Z",
+      "unread": 1
+    }
+  ],
+  "accounts": [ { "account_id": "1784140000000", "platform": "instagram", "username": "acme.studio", "supported": true, "reconnect_required": false } ]
+}
+```
+
+`accounts` works as on `GET /v1/inbox/posts`.
+
+### GET /v1/inbox/messages
+
+`account_id` and `conversation_id` are required query parameters.
+
+```json
+{
+  "data": [
+    { "id": "m_1", "text": "Is it in stock?", "sent_at": "2026-12-02T09:00:00Z", "from_me": false },
+    { "id": "m_2", "text": "Here's the link: https://example.com/shop", "sent_at": "2026-12-02T09:01:00Z", "from_me": true, "automated": true }
+  ]
+}
+```
+
+Oldest first.
+`from_me` marks the account's own messages, `automated` the ones a Postatron automation sent, and `notice` a line the platform itself put in the thread.
+
+### POST /v1/inbox/messages
+
+```json
+{ "account_id": "1784140000000", "conversation_id": "aWdfZAG06...", "recipient_id": "17841400000000001", "text": "Yes, it's in stock" }
+```
+
+Sends a direct message as the account in a conversation that already exists, and answers `201` with it.
+`recipient_id` is the other person (`participant.id`), for platforms that need it named.
+Instagram and Facebook allow a reply only within 24 hours of the person's last message, and refuse one after that with `502 platform_error`.
 
 ### GET /v1/usage
 

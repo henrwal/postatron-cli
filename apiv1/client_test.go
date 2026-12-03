@@ -168,3 +168,171 @@ func TestClientDecodesErrors(t *testing.T) {
 	_, err = noKey.GetUsage(context.Background())
 	require.ErrorContains(t, err, "no API key configured")
 }
+
+// The automation, inbox and account tool methods send the method, path, query
+// and body their routes expect, escaping ids that go in the path.
+func TestClientAutomationInboxAndAccountTools(t *testing.T) {
+	type call struct {
+		method, path, query string
+		body                map[string]any
+	}
+	var got call
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = call{method: r.Method, path: r.URL.EscapedPath(), query: r.URL.RawQuery}
+		if r.ContentLength > 0 {
+			require.NoError(t, json.NewDecoder(r.Body).Decode(&got.body))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		created := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+		var out any
+		switch r.Method + " " + got.path {
+		case "GET /v1/automations":
+			out = apiv1.AutomationList{Data: []apiv1.Automation{{ID: "f1", Keywords: []string{"price"}, CreatedAt: created}}, Limit: 10}
+		case "POST /v1/automations":
+			w.WriteHeader(http.StatusCreated)
+			out = apiv1.Automation{ID: "f1", Enabled: true}
+		case "PATCH /v1/automations/f%2F1":
+			out = apiv1.Automation{ID: "f1", Enabled: false}
+		case "DELETE /v1/automations/f1":
+			out = apiv1.DeleteAutomationResponse{ID: "f1", Deleted: true}
+		case "GET /v1/inbox/posts":
+			out = apiv1.InboxPostList{Data: []apiv1.InboxPost{{ID: "p1", Comments: 4}}, Accounts: []apiv1.InboxAccount{{AccountID: "x1", Platform: "x", Supported: false, Reason: "X is never read"}}}
+		case "GET /v1/inbox/comments":
+			out = apiv1.CommentList{Data: []apiv1.Comment{{ID: "c1", Replies: []apiv1.Comment{{ID: "c2", ParentID: "c1", IsOwn: true}}}}}
+		case "POST /v1/inbox/comments":
+			w.WriteHeader(http.StatusCreated)
+			out = apiv1.Comment{ID: "c3", ParentID: "c1", IsOwn: true}
+		case "GET /v1/inbox/conversations":
+			out = apiv1.ConversationList{Data: []apiv1.Conversation{{ID: "t1", Participant: apiv1.InboxPerson{ID: "u1"}, Unread: 2}}}
+		case "GET /v1/inbox/messages":
+			out = apiv1.MessageList{Data: []apiv1.Message{{ID: "m1", FromMe: false}}}
+		case "POST /v1/inbox/messages":
+			w.WriteHeader(http.StatusCreated)
+			out = apiv1.Message{ID: "m2", FromMe: true}
+		case "GET /v1/accounts/pin%2F1/pinterest/boards":
+			out = apiv1.PinterestBoardList{Data: []apiv1.PinterestBoard{{ID: "b1", Name: "Spring", Default: true}}, DefaultBoardID: "b1"}
+		case "POST /v1/accounts/pin1/pinterest/boards":
+			w.WriteHeader(http.StatusCreated)
+			out = apiv1.CreatePinterestBoardResponse{Board: apiv1.PinterestBoard{ID: "b2", Name: "Summer"}, DefaultBoardID: "b1"}
+		case "PUT /v1/accounts/pin1/pinterest/default-board":
+			out = apiv1.Account{ID: "pin1", Platform: "pinterest", DefaultBoardID: "b2"}
+		case "GET /v1/accounts/tt1/tiktok/creator-info":
+			out = apiv1.TikTokCreatorInfo{AccountID: "tt1", PrivacyLevelOptions: []string{"self_only"}, MaxVideoDurationSec: 600}
+		case "PUT /v1/accounts/ig%201/profile":
+			out = apiv1.Account{ID: "ig 1", ProfileID: "acme", ProfileName: "Acme"}
+		case "DELETE /v1/accounts/ig1":
+			out = apiv1.DisconnectAccountResponse{ID: "ig1", Disconnected: true, Message: "1 post is still scheduled to it."}
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			out = apiv1.ErrorBody{Error: apiv1.ErrorDetail{Code: apiv1.CodeNotFound, Message: r.Method + " " + got.path}}
+		}
+		_ = json.NewEncoder(w).Encode(out)
+	}))
+	defer server.Close()
+
+	client := apiv1.NewClient(server.URL, "ptn_test")
+	ctx := context.Background()
+
+	automations, err := client.ListAutomations(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, call{method: http.MethodGet, path: "/v1/automations"}, got)
+	assert.Equal(t, 10, automations.Limit)
+	assert.Equal(t, []string{"price"}, automations.Data[0].Keywords)
+
+	automation, err := client.CreateAutomation(ctx, apiv1.CreateAutomationRequest{AccountID: "ig1", Keywords: []string{"price", "link"}, Reply: "Here it is"})
+	require.NoError(t, err)
+	assert.True(t, automation.Enabled)
+	assert.Equal(t, http.MethodPost, got.method)
+	assert.Equal(t, map[string]any{"account_id": "ig1", "keywords": []any{"price", "link"}, "reply": "Here it is"}, got.body, "paused is left out unless set")
+
+	off := false
+	automation, err = client.UpdateAutomation(ctx, "f/1", apiv1.UpdateAutomationRequest{Enabled: &off})
+	require.NoError(t, err)
+	assert.False(t, automation.Enabled)
+	assert.Equal(t, call{method: http.MethodPatch, path: "/v1/automations/f%2F1", body: map[string]any{"enabled": false}}, got, "the id is escaped, and only what changes is sent")
+
+	removed, err := client.DeleteAutomation(ctx, "f1")
+	require.NoError(t, err)
+	assert.True(t, removed.Deleted)
+	assert.Equal(t, call{method: http.MethodDelete, path: "/v1/automations/f1"}, got)
+
+	posts, err := client.ListInboxPosts(ctx, apiv1.InboxPostsQuery{AccountID: "ig1", Platform: "instagram", Range: "7d"})
+	require.NoError(t, err)
+	assert.Equal(t, call{method: http.MethodGet, path: "/v1/inbox/posts", query: "account_id=ig1&platform=instagram&range=7d"}, got)
+	assert.Equal(t, int64(4), posts.Data[0].Comments)
+	assert.False(t, posts.Accounts[0].Supported)
+	_, err = client.ListInboxPosts(ctx, apiv1.InboxPostsQuery{})
+	require.NoError(t, err)
+	assert.Empty(t, got.query, "empty filters are left out")
+
+	comments, err := client.ListComments(ctx, "ig1", "p 1")
+	require.NoError(t, err)
+	assert.Equal(t, call{method: http.MethodGet, path: "/v1/inbox/comments", query: "account_id=ig1&post_id=p+1"}, got)
+	assert.Equal(t, "c1", comments.Data[0].Replies[0].ParentID)
+
+	reply, err := client.ReplyToComment(ctx, apiv1.ReplyToCommentRequest{AccountID: "ig1", PostID: "p1", ParentID: "c1", Text: "Thanks!"})
+	require.NoError(t, err)
+	assert.True(t, reply.IsOwn)
+	assert.Equal(t, call{method: http.MethodPost, path: "/v1/inbox/comments",
+		body: map[string]any{"account_id": "ig1", "post_id": "p1", "parent_id": "c1", "text": "Thanks!"}}, got)
+
+	conversations, err := client.ListConversations(ctx, apiv1.InboxQuery{Platform: "facebook"})
+	require.NoError(t, err)
+	assert.Equal(t, call{method: http.MethodGet, path: "/v1/inbox/conversations", query: "platform=facebook"}, got)
+	assert.Equal(t, "u1", conversations.Data[0].Participant.ID)
+
+	messages, err := client.ListMessages(ctx, "ig1", "t&1")
+	require.NoError(t, err)
+	assert.Equal(t, call{method: http.MethodGet, path: "/v1/inbox/messages", query: "account_id=ig1&conversation_id=t%261"}, got)
+	assert.Len(t, messages.Data, 1)
+
+	sent, err := client.SendMessage(ctx, apiv1.SendMessageRequest{AccountID: "ig1", ConversationID: "t1", Text: "Yes, today."})
+	require.NoError(t, err)
+	assert.True(t, sent.FromMe)
+	assert.Equal(t, call{method: http.MethodPost, path: "/v1/inbox/messages",
+		body: map[string]any{"account_id": "ig1", "conversation_id": "t1", "text": "Yes, today."}}, got, "recipient_id is left out unless set")
+
+	boards, err := client.ListPinterestBoards(ctx, "pin/1")
+	require.NoError(t, err)
+	assert.Equal(t, call{method: http.MethodGet, path: "/v1/accounts/pin%2F1/pinterest/boards"}, got)
+	assert.Equal(t, "b1", boards.DefaultBoardID)
+
+	board, err := client.CreatePinterestBoard(ctx, "pin1", apiv1.CreatePinterestBoardRequest{Name: "Summer"})
+	require.NoError(t, err)
+	assert.Equal(t, "b2", board.Board.ID)
+	assert.Equal(t, call{method: http.MethodPost, path: "/v1/accounts/pin1/pinterest/boards", body: map[string]any{"name": "Summer"}}, got)
+
+	account, err := client.SetDefaultPinterestBoard(ctx, "pin1", apiv1.SetDefaultBoardRequest{Board: "Summer"})
+	require.NoError(t, err)
+	assert.Equal(t, "b2", account.DefaultBoardID)
+	assert.Equal(t, call{method: http.MethodPut, path: "/v1/accounts/pin1/pinterest/default-board", body: map[string]any{"board": "Summer"}}, got)
+
+	creator, err := client.GetTikTokCreatorInfo(ctx, "tt1")
+	require.NoError(t, err)
+	assert.Equal(t, call{method: http.MethodGet, path: "/v1/accounts/tt1/tiktok/creator-info"}, got)
+	assert.Equal(t, []string{"self_only"}, creator.PrivacyLevelOptions)
+	assert.Equal(t, 600, creator.MaxVideoDurationSec)
+
+	moved, err := client.MoveAccount(ctx, "ig 1", apiv1.MoveAccountRequest{Profile: "Acme"})
+	require.NoError(t, err)
+	assert.Equal(t, "Acme", moved.ProfileName)
+	assert.Equal(t, call{method: http.MethodPut, path: "/v1/accounts/ig%201/profile", body: map[string]any{"profile": "Acme"}}, got)
+
+	disconnected, err := client.DisconnectAccount(ctx, "ig1")
+	require.NoError(t, err)
+	assert.True(t, disconnected.Disconnected)
+	assert.NotEmpty(t, disconnected.Message)
+	assert.Equal(t, call{method: http.MethodDelete, path: "/v1/accounts/ig1"}, got)
+}
+
+// UpdatePostRequest carries a queue only when one is given.
+func TestUpdatePostRequestQueue(t *testing.T) {
+	raw, err := json.Marshal(apiv1.UpdatePostRequest{Queue: "Weekday mornings"})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"queue":"Weekday mornings"}`, string(raw))
+
+	raw, err = json.Marshal(apiv1.UpdatePostRequest{})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{}`, string(raw))
+}

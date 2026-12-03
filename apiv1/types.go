@@ -51,6 +51,10 @@ const (
 	// such as editing a post already published or retrying one that did not
 	// fail.
 	CodeConflict = "conflict"
+	// CodePlatformError means the platform itself failed or refused while
+	// reading or answering comments and messages, or listing boards. Try
+	// again in a moment; the message says more when the platform did.
+	CodePlatformError = "platform_error"
 )
 
 // Delivery error codes: why one account of a post failed (Delivery.ErrorCode),
@@ -380,6 +384,10 @@ type UpdatePostRequest struct {
 	AddAccountIDs []string `json:"add_account_ids,omitempty"`
 	// RemoveAccountIDs takes accounts off the post; at least one must remain.
 	RemoveAccountIDs []string `json:"remove_account_ids,omitempty"`
+	// Queue moves a scheduled post into a queue (name or id) of its profile,
+	// in that queue's next free slot. It must be sent on its own: with any
+	// other change the request is refused.
+	Queue string `json:"queue,omitempty"`
 	// Profile chooses which brand AddPlatforms means.
 	Profile string `json:"profile,omitempty"`
 	// X, Instagram, TikTok, YouTube and Pinterest replace that platform's
@@ -1008,6 +1016,22 @@ type Operations interface {
 	GetAnalytics(ctx context.Context, query AnalyticsQuery) (*AnalyticsReport, error)
 	CreateUpload(ctx context.Context, req CreateUploadRequest) (*Upload, error)
 	GetUpload(ctx context.Context, id string) (*Upload, error)
+	ListAutomations(ctx context.Context) (*AutomationList, error)
+	CreateAutomation(ctx context.Context, req CreateAutomationRequest) (*Automation, error)
+	UpdateAutomation(ctx context.Context, id string, req UpdateAutomationRequest) (*Automation, error)
+	DeleteAutomation(ctx context.Context, id string) (*DeleteAutomationResponse, error)
+	ListInboxPosts(ctx context.Context, query InboxPostsQuery) (*InboxPostList, error)
+	ListComments(ctx context.Context, accountID, postID string) (*CommentList, error)
+	ReplyToComment(ctx context.Context, req ReplyToCommentRequest) (*Comment, error)
+	ListConversations(ctx context.Context, query InboxQuery) (*ConversationList, error)
+	ListMessages(ctx context.Context, accountID, conversationID string) (*MessageList, error)
+	SendMessage(ctx context.Context, req SendMessageRequest) (*Message, error)
+	ListPinterestBoards(ctx context.Context, accountID string) (*PinterestBoardList, error)
+	CreatePinterestBoard(ctx context.Context, accountID string, req CreatePinterestBoardRequest) (*CreatePinterestBoardResponse, error)
+	SetDefaultPinterestBoard(ctx context.Context, accountID string, req SetDefaultBoardRequest) (*Account, error)
+	GetTikTokCreatorInfo(ctx context.Context, accountID string) (*TikTokCreatorInfo, error)
+	MoveAccount(ctx context.Context, accountID string, req MoveAccountRequest) (*Account, error)
+	DisconnectAccount(ctx context.Context, accountID string) (*DisconnectAccountResponse, error)
 }
 
 // APIError is returned by Client for non-2xx responses.

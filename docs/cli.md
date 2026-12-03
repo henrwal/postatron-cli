@@ -34,6 +34,12 @@ Create keys at `https://postatron.com/dashboard/api`.
 | `postatron list-events` | `GET /v1/events` |
 | `postatron list-accounts` | `GET /v1/accounts` |
 | `postatron connect-account [<platform>]` | `POST /v1/accounts/connect` |
+| `postatron move-account <account-id> <profile>` | `PUT /v1/accounts/{id}/profile` |
+| `postatron disconnect-account <account-id>` | `DELETE /v1/accounts/{id}` |
+| `postatron list-pinterest-boards <account-id>` | `GET /v1/accounts/{id}/pinterest/boards` |
+| `postatron create-pinterest-board <account-id> <name>` | `POST /v1/accounts/{id}/pinterest/boards` |
+| `postatron set-default-pinterest-board <account-id> <board>` | `PUT /v1/accounts/{id}/pinterest/default-board` |
+| `postatron get-tiktok-creator-info <account-id>` | `GET /v1/accounts/{id}/tiktok/creator-info` |
 | `postatron list-profiles` | `GET /v1/profiles` |
 | `postatron create-profile <name>` | `POST /v1/profiles` |
 | `postatron rename-profile <profile> <name>` | `PATCH /v1/profiles/{id}` |
@@ -44,6 +50,16 @@ Create keys at `https://postatron.com/dashboard/api`.
 | `postatron create-queue` | `POST /v1/queues` |
 | `postatron update-queue <queue>` | `PATCH /v1/queues/{id}` |
 | `postatron delete-queue <queue>` | `DELETE /v1/queues/{id}` |
+| `postatron list-automations` | `GET /v1/automations` |
+| `postatron create-automation` | `POST /v1/automations` |
+| `postatron update-automation <id>` | `PATCH /v1/automations/{id}` |
+| `postatron delete-automation <id>` | `DELETE /v1/automations/{id}` |
+| `postatron list-inbox-posts` | `GET /v1/inbox/posts` |
+| `postatron list-comments <post-id>` | `GET /v1/inbox/comments` |
+| `postatron reply-to-comment <post-id>` | `POST /v1/inbox/comments` |
+| `postatron list-conversations` | `GET /v1/inbox/conversations` |
+| `postatron list-messages <conversation-id>` | `GET /v1/inbox/messages` |
+| `postatron send-message <conversation-id>` | `POST /v1/inbox/messages` |
 | `postatron get-usage` | `GET /v1/usage` |
 | `postatron get-analytics` | `GET /v1/analytics` |
 | `postatron create-upload` | `POST /v1/media/uploads` |
@@ -92,21 +108,22 @@ postatron create-post --content "Autumn soup in 20 minutes" --platforms pinteres
   --options '{"pinterest":{"board":"Recipes","title":"Autumn soup","link":"https://example.com/soup"}}'
 ```
 
-A post to Pinterest goes to the account's default board, set on the dashboard's Accounts page, unless `--options` names another: `pinterest.board` by id or by name, or `pinterest.boards` (account id to board) for several Pinterest accounts.
-An unknown board is refused with the account's board names listed, and so is a post with no board and no default.
+A post to Pinterest goes to the account's default board, set on the dashboard's Accounts page or with `set-default-pinterest-board`, unless `--options` names another: `pinterest.board` by id or by name, or `pinterest.boards` (account id to board) for several Pinterest accounts.
+An unknown board is refused with the account's board names listed, and so is a post with no board and no default; `list-pinterest-boards` shows them up front.
 `pinterest.title` takes up to 100 characters (by default the first line of `--content`), `pinterest.description` up to 800 in place of `--content`, and `pinterest.link` is where the Pin leads.
 
 An account that needs reconnecting is refused with `reconnect_required`; `connect-account --account-id` gives the link that fixes it.
 
 ### update-post
 
-Changes a draft or scheduled post, and schedules or publishes a draft.
+Changes a draft or scheduled post, schedules or publishes a draft, or moves a scheduled post into a queue.
 
 ```bash
 postatron update-post 0AbCdEfGhIjKlMnOpQrS --add-platforms instagram --profile Acme
 postatron update-post 0AbCdEfGhIjKlMnOpQrS --scheduled-at 2026-09-10T10:00:00Z
 postatron update-post 0AbCdEfGhIjKlMnOpQrS --content "New wording" --remove-account-ids 1234567890
 postatron update-post 0AbCdEfGhIjKlMnOpQrS --add-platforms linkedin --publish-now
+postatron update-post 0AbCdEfGhIjKlMnOpQrS --queue "Weekday mornings"
 ```
 
 | Flag | Meaning |
@@ -117,6 +134,7 @@ postatron update-post 0AbCdEfGhIjKlMnOpQrS --add-platforms linkedin --publish-no
 | `--add-platforms` | Platforms to add: the account on each in `--profile`. |
 | `--add-account-ids`, `--remove-account-ids` | Specific accounts to add or take off; at least one must remain. |
 | `--profile` | Which profile `--add-platforms` means. |
+| `--queue` | Move a scheduled post into this queue's next free slot (name or id). On its own: the queue must be active and in the post's profile. |
 
 It takes the same platform flags as `create-post`; each replaces that platform's options as a whole.
 Accounts added are counted like a new post, so an X account added counts against the monthly X post cap.
@@ -246,6 +264,91 @@ postatron create-post --content "Whenever there's room" --platforms x,linkedin -
 ID          NAME              PROFILE  SLOTS      NEXT SLOT             QUEUED
 q7k2m9xw4a  Weekday mornings  Default  5 a week   2026-10-12T08:00:00Z  3
 ```
+
+`update-post <id> --queue <name or id>` moves a scheduled post into a queue's next free slot; it takes no other change with it.
+
+### list-automations, create-automation, update-automation, delete-automation
+
+A comment-to-DM automation watches an Instagram account or Facebook Page: anyone who comments one of its keywords on the account's posts is sent its reply by private message, once per comment, from the moment it is created.
+It sends real messages to real people.
+
+```bash
+postatron list-automations
+postatron create-automation --account-id 1784140000000 --keywords PRICE,link --reply "Here's the link: https://example.com/shop"
+postatron update-automation fn_8k2m9xw4 --reply "New link: https://example.com/sale"
+postatron update-automation fn_8k2m9xw4 --disable
+postatron delete-automation fn_8k2m9xw4
+```
+
+```text
+ID           ACCOUNT        PLATFORM   KEYWORDS     STATE  MATCHED  SENT
+fn_8k2m9xw4  1784140000000  instagram  PRICE, link  on     42       39
+1 of 10 automations on your plan.
+```
+
+Keywords (1 to 10, each up to 80 characters) are matched anywhere in a comment, ignoring case, and the reply is up to 900 characters.
+`create-automation --paused` creates one switched off; `update-automation` takes `--keywords`, `--reply`, `--enable` and `--disable`, and keeps what is left out.
+The plan caps how many an account has, switched-off ones counted; `list-automations` gives the limit.
+
+### list-inbox-posts, list-comments, reply-to-comment
+
+Comments are read live from Instagram, Facebook, Threads and Bluesky; X is never read.
+
+```bash
+postatron list-inbox-posts --platform instagram --range 7d
+postatron list-comments 17890000000000000 --account-id 1784140000000
+postatron reply-to-comment 17890000000000000 --account-id 1784140000000 --parent-id 17900000000000000 --text "It's £20, link in bio"
+```
+
+`list-inbox-posts` takes `--account-id`, `--platform` and `--range` (`7d`, `30d` (default) or `90d`), and ends with any account it could not read, and why.
+A post's id there is the platform's, which `list-comments` and `reply-to-comment` take, with the account it is on.
+`reply-to-comment` answers the comment `--parent-id` names, or without it comments on the post, in public and at once.
+
+### list-conversations, list-messages, send-message
+
+Direct messages are read live from Instagram, Facebook Pages and Bluesky.
+
+```bash
+postatron list-conversations --account-id 1784140000000
+postatron list-messages aWdfZAG06... --account-id 1784140000000
+postatron send-message aWdfZAG06... --account-id 1784140000000 --text "Yes, it's in stock"
+```
+
+`list-messages` shows the conversation oldest first, marking your messages and those an automation sent.
+`send-message` replies in the conversation at once; `--recipient-id` names the other person where the platform needs it.
+Instagram and Facebook let a business reply only within 24 hours of the person's last message.
+
+### list-pinterest-boards, create-pinterest-board, set-default-pinterest-board
+
+```bash
+postatron list-pinterest-boards 1130000000000000000
+postatron create-pinterest-board 1130000000000000000 "Autumn recipes"
+postatron set-default-pinterest-board 1130000000000000000 "Autumn recipes"
+```
+
+Boards are read from Pinterest each time.
+`create-pinterest-board` makes a public board; a name the account already has answers with that board, and a new board becomes the default when the account has none.
+The default board is where a post goes when it names none.
+
+### get-tiktok-creator-info
+
+```bash
+postatron get-tiktok-creator-info 7300000000000000000
+```
+
+Asks TikTok what the creator may do right now: the privacy levels on offer, the interactions they have turned off, and the longest video they may post.
+A direct post to TikTok must keep to them.
+
+### move-account, disconnect-account
+
+```bash
+postatron move-account 1784140000000 "Acme Ltd"
+postatron disconnect-account 1784140000000
+```
+
+`move-account` moves an account into another profile, which must not already have an account on that platform.
+`disconnect-account` removes it from Postatron; nothing on the platform changes, but posts still scheduled to it fail on that account when they come due, and connecting it again needs a sign-in (`connect-account`).
+Only the account's owner can do either, so a key made in a team workspace is refused.
 
 ### get-usage
 

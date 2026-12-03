@@ -36,6 +36,24 @@ type fakeOps struct {
 	removed  []string
 	sessions []apiv1.CreateConnectSessionRequest
 	checked  []string
+
+	automations        []apiv1.CreateAutomationRequest
+	automationEdits    map[string]apiv1.UpdateAutomationRequest
+	automationsDeleted []string
+
+	inboxQueries        []apiv1.InboxPostsQuery
+	commentReads        []string
+	replies             []apiv1.ReplyToCommentRequest
+	conversationQueries []apiv1.InboxQuery
+	messageReads        []string
+	messages            []apiv1.SendMessageRequest
+
+	boardReads    []string
+	boards        []string
+	defaultBoards []string
+	creatorReads  []string
+	moves         []string
+	disconnects   []string
 }
 
 func (f *fakeOps) CreateProfile(_ context.Context, req apiv1.CreateProfileRequest) (*apiv1.Profile, error) {
@@ -219,17 +237,88 @@ func TestExposesTheSameToolsAsTheRemoteServer(t *testing.T) {
 		assert.Equal(t, tool.Title, tool.Annotations.Title, tool.Name)
 		isRead := strings.HasPrefix(tool.Name, "list_") || strings.HasPrefix(tool.Name, "get_")
 		assert.Equal(t, isRead, tool.Annotations.ReadOnlyHint, tool.Name)
-		if tool.Name == "create_post" || tool.Name == "delete_post" || tool.Name == "delete_posts" || tool.Name == "update_post" || tool.Name == "delete_queue" || tool.Name == "retry_post" || tool.Name == "update_queue" || tool.Name == "update_profile" || tool.Name == "delete_profile" {
-			require.NotNil(t, tool.Annotations.DestructiveHint, tool.Name)
-			assert.True(t, *tool.Annotations.DestructiveHint, "%s publishes, changes or deletes something that exists", tool.Name)
-		}
+		require.NotNil(t, tool.Annotations.DestructiveHint, tool.Name)
+		assert.Equal(t, destructiveTools[tool.Name], *tool.Annotations.DestructiveHint,
+			"%s: destructiveHint must match the remote server, which marks tools that publish, message people, change or delete something that exists", tool.Name)
 	}
+	assert.Len(t, names, 40)
 	assert.ElementsMatch(t, []string{
 		"create_post", "list_posts", "get_post", "delete_post", "update_post", "connect_account", "list_accounts", "list_profiles",
 		"list_queues", "get_usage", "get_analytics", "create_upload", "get_upload",
 		"delete_posts", "create_queue", "update_queue", "delete_queue", "retry_post", "list_events",
 		"create_profile", "update_profile", "delete_profile", "create_connect_session", "get_connect_session",
+		"list_automations", "create_automation", "update_automation", "delete_automation",
+		"list_inbox_posts", "list_comments", "reply_to_comment", "list_conversations", "list_messages", "send_message",
+		"list_pinterest_boards", "create_pinterest_board", "set_default_pinterest_board", "get_tiktok_creator_info", "move_account", "disconnect_account",
 	}, names)
+}
+
+// destructiveTools are the tools the remote server marks destructiveHint
+// true: they publish, send messages to real people, or change or delete
+// something that exists. Every other tool says false.
+var destructiveTools = map[string]bool{
+	"create_post": true, "update_post": true, "retry_post": true, "delete_post": true, "delete_posts": true,
+	"update_queue": true, "delete_queue": true, "update_profile": true, "delete_profile": true,
+	"create_automation": true, "update_automation": true, "delete_automation": true,
+	"reply_to_comment": true, "send_message": true,
+	"set_default_pinterest_board": true, "move_account": true, "disconnect_account": true,
+}
+
+// The hints that are not simply read-only or destructive, as the remote
+// server writes them.
+func TestAccountToolHintsMatchTheRemoteServer(t *testing.T) {
+	session := connect(t, &fakeOps{})
+	tools, err := session.ListTools(context.Background(), nil)
+	require.NoError(t, err)
+	byName := map[string]*mcp.Tool{}
+	for _, tool := range tools.Tools {
+		byName[tool.Name] = tool
+	}
+
+	board := byName["create_pinterest_board"].Annotations
+	assert.True(t, board.IdempotentHint, "a name the account has answers with that board")
+	assert.True(t, *board.OpenWorldHint)
+	for _, name := range []string{"set_default_pinterest_board", "move_account"} {
+		notes := byName[name].Annotations
+		assert.True(t, notes.IdempotentHint, name)
+		assert.False(t, *notes.OpenWorldHint, "%s changes only Postatron's own settings", name)
+	}
+	for name, idempotent := range map[string]bool{
+		"create_automation": false, "update_automation": true, "delete_automation": true,
+		"reply_to_comment": false, "send_message": false, "disconnect_account": true,
+	} {
+		notes := byName[name].Annotations
+		assert.Equal(t, idempotent, notes.IdempotentHint, name)
+		assert.True(t, *notes.OpenWorldHint, name)
+	}
+
+	// The arguments the remote server requires are required here too.
+	for name, want := range map[string][]string{
+		"create_automation":           {"account_id", "keywords", "reply"},
+		"update_automation":           {"automation_id"},
+		"delete_automation":           {"automation_id"},
+		"list_comments":               {"account_id", "post_id"},
+		"reply_to_comment":            {"account_id", "post_id", "text"},
+		"list_messages":               {"account_id", "conversation_id"},
+		"send_message":                {"account_id", "conversation_id", "text"},
+		"list_pinterest_boards":       {"account_id"},
+		"create_pinterest_board":      {"account_id", "name"},
+		"set_default_pinterest_board": {"account_id", "board"},
+		"get_tiktok_creator_info":     {"account_id"},
+		"move_account":                {"account_id", "profile"},
+		"disconnect_account":          {"account_id"},
+		"list_automations":            nil,
+		"list_inbox_posts":            nil,
+		"list_conversations":          nil,
+	} {
+		raw, err := json.Marshal(byName[name].InputSchema)
+		require.NoError(t, err)
+		var schema struct {
+			Required []string `json:"required"`
+		}
+		require.NoError(t, json.Unmarshal(raw, &schema))
+		assert.ElementsMatch(t, want, schema.Required, name)
+	}
 }
 
 // An app making a profile per customer, a hosted connect link for each, and
@@ -588,6 +677,169 @@ func TestPinterestOptionsReachTheAPI(t *testing.T) {
 	assert.Equal(t, "Ready in 20 minutes", ops.updated[0].Pinterest.Description)
 }
 
+// Automations send real DMs, so each tool must reach its route with exactly
+// what the model was given.
+func TestAutomationTools(t *testing.T) {
+	ops := &fakeOps{}
+	session := connect(t, ops)
+	ctx := context.Background()
+
+	res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "list_automations", Arguments: map[string]any{}})
+	require.NoError(t, err)
+	require.False(t, res.IsError, toolText(res))
+	assert.Contains(t, toolText(res), `"limit":3`)
+	assert.Contains(t, toolText(res), `"keywords":["PRICE"]`)
+
+	res, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "create_automation", Arguments: map[string]any{
+		"account_id": " ig1 ", "keywords": []any{"PRICE", "link"}, "reply": "Here's the link: https://acme.example/shop",
+	}})
+	require.NoError(t, err)
+	require.False(t, res.IsError, toolText(res))
+	assert.Equal(t, []apiv1.CreateAutomationRequest{{AccountID: "ig1", Keywords: []string{"PRICE", "link"}, Reply: "Here's the link: https://acme.example/shop"}}, ops.automations)
+
+	res, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "update_automation", Arguments: map[string]any{"automation_id": "fn1", "enabled": false}})
+	require.NoError(t, err)
+	require.False(t, res.IsError, toolText(res))
+	edit := ops.automationEdits["fn1"]
+	require.NotNil(t, edit.Enabled)
+	assert.False(t, *edit.Enabled)
+	assert.Nil(t, edit.Reply, "a reply left out is kept")
+	assert.Nil(t, edit.Keywords, "keywords left out are kept")
+	assert.Contains(t, toolText(res), `"keywords":[]`, "keywords are a list even when the API sends none")
+
+	res, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "update_automation", Arguments: map[string]any{"automation_id": "fn1", "reply": "New words"}})
+	require.NoError(t, err)
+	require.False(t, res.IsError, toolText(res))
+	require.NotNil(t, ops.automationEdits["fn1"].Reply)
+	assert.Equal(t, "New words", *ops.automationEdits["fn1"].Reply)
+	assert.Nil(t, ops.automationEdits["fn1"].Enabled)
+
+	res, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "delete_automation", Arguments: map[string]any{"automation_id": "fn1"}})
+	require.NoError(t, err)
+	require.False(t, res.IsError, toolText(res))
+	assert.Equal(t, []string{"fn1"}, ops.automationsDeleted)
+
+	res, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "create_automation", Arguments: map[string]any{"account_id": "ig1", "keywords": []any{"PRICE"}}})
+	if err == nil {
+		assert.True(t, res.IsError, "create_automation without a reply")
+	}
+	assert.Len(t, ops.automations, 1)
+}
+
+func TestInboxTools(t *testing.T) {
+	ops := &fakeOps{}
+	session := connect(t, ops)
+	ctx := context.Background()
+
+	res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "list_inbox_posts", Arguments: map[string]any{"platform": "instagram", "range": "7d"}})
+	require.NoError(t, err)
+	require.False(t, res.IsError, toolText(res))
+	assert.Equal(t, []apiv1.InboxPostsQuery{{Platform: "instagram", Range: "7d"}}, ops.inboxQueries)
+	assert.Contains(t, toolText(res), `"accounts":[]`)
+
+	// A comment carries its replies, which the output schema must allow.
+	res, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "list_comments", Arguments: map[string]any{"account_id": "ig1", "post_id": "17890"}})
+	require.NoError(t, err)
+	require.False(t, res.IsError, toolText(res))
+	assert.Equal(t, []string{"ig1/17890"}, ops.commentReads)
+	assert.Contains(t, toolText(res), `"is_own":true`)
+	assert.Contains(t, toolText(res), `"parent_id":"c1"`)
+
+	res, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "reply_to_comment", Arguments: map[string]any{
+		"account_id": "ig1", "post_id": "17890", "parent_id": "c1", "text": "It's £20, link in bio",
+	}})
+	require.NoError(t, err)
+	require.False(t, res.IsError, toolText(res))
+	assert.Equal(t, []apiv1.ReplyToCommentRequest{{AccountID: "ig1", PostID: "17890", ParentID: "c1", Text: "It's £20, link in bio"}}, ops.replies)
+
+	res, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "list_conversations", Arguments: map[string]any{"account_id": "ig1"}})
+	require.NoError(t, err)
+	require.False(t, res.IsError, toolText(res))
+	assert.Equal(t, []apiv1.InboxQuery{{AccountID: "ig1"}}, ops.conversationQueries)
+	assert.Contains(t, toolText(res), "X is never read")
+
+	res, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "list_messages", Arguments: map[string]any{"account_id": "ig1", "conversation_id": "t1"}})
+	require.NoError(t, err)
+	require.False(t, res.IsError, toolText(res))
+	assert.Equal(t, []string{"ig1/t1"}, ops.messageReads)
+	assert.Contains(t, toolText(res), `"automated":true`)
+
+	res, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "send_message", Arguments: map[string]any{
+		"account_id": "ig1", "conversation_id": "t1", "recipient_id": "u1", "text": "Thanks Ana!",
+	}})
+	require.NoError(t, err)
+	require.False(t, res.IsError, toolText(res))
+	assert.Equal(t, apiv1.SendMessageRequest{AccountID: "ig1", ConversationID: "t1", RecipientID: "u1", Text: "Thanks Ana!"}, ops.messages[0])
+
+	// A refusal reaches the model as the API's words, not a protocol error.
+	res, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "send_message", Arguments: map[string]any{
+		"account_id": "ig1", "conversation_id": "stale", "text": "Hello?",
+	}})
+	require.NoError(t, err)
+	assert.True(t, res.IsError)
+	assert.Contains(t, toolText(res), "within 24 hours")
+}
+
+func TestAccountTools(t *testing.T) {
+	ops := &fakeOps{}
+	session := connect(t, ops)
+	ctx := context.Background()
+
+	res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "list_pinterest_boards", Arguments: map[string]any{"account_id": "pin1"}})
+	require.NoError(t, err)
+	require.False(t, res.IsError, toolText(res))
+	assert.Equal(t, []string{"pin1"}, ops.boardReads)
+	assert.Contains(t, toolText(res), `"default":true`)
+
+	res, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "create_pinterest_board", Arguments: map[string]any{"account_id": "pin1", "name": " Dinners "}})
+	require.NoError(t, err)
+	require.False(t, res.IsError, toolText(res))
+	assert.Equal(t, []string{"pin1/Dinners"}, ops.boards)
+
+	res, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "set_default_pinterest_board", Arguments: map[string]any{"account_id": "pin1", "board": "Dinners"}})
+	require.NoError(t, err)
+	require.False(t, res.IsError, toolText(res))
+	assert.Equal(t, []string{"pin1/Dinners"}, ops.defaultBoards)
+	assert.Contains(t, toolText(res), `"default_board_id":"b2"`)
+
+	res, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "get_tiktok_creator_info", Arguments: map[string]any{"account_id": "tt1"}})
+	require.NoError(t, err)
+	require.False(t, res.IsError, toolText(res))
+	assert.Equal(t, []string{"tt1"}, ops.creatorReads)
+	assert.Contains(t, toolText(res), `"privacy_level_options":["PUBLIC_TO_EVERYONE","SELF_ONLY"]`)
+
+	res, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "move_account", Arguments: map[string]any{"account_id": "ig1", "profile": "Acme"}})
+	require.NoError(t, err)
+	require.False(t, res.IsError, toolText(res))
+	assert.Equal(t, []string{"ig1->Acme"}, ops.moves)
+
+	res, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "disconnect_account", Arguments: map[string]any{"account_id": "ig1"}})
+	require.NoError(t, err)
+	require.False(t, res.IsError, toolText(res))
+	assert.Equal(t, []string{"ig1"}, ops.disconnects)
+	assert.Contains(t, toolText(res), "will fail")
+
+	res, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "disconnect_account", Arguments: map[string]any{"account_id": "  "}})
+	require.NoError(t, err)
+	assert.True(t, res.IsError, "a blank account id is refused before the API is asked")
+	assert.Contains(t, toolText(res), "account_id is required")
+	assert.Len(t, ops.disconnects, 1)
+}
+
+// queue moves a scheduled post into a queue's next free slot, on its own.
+func TestUpdatePostMovesAPostIntoAQueue(t *testing.T) {
+	ops := &fakeOps{}
+	session := connect(t, ops)
+
+	res, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "update_post", Arguments: map[string]any{
+		"post_id": "p1", "queue": " Weekday mornings ",
+	}})
+	require.NoError(t, err)
+	require.False(t, res.IsError, toolText(res))
+	require.Len(t, ops.updated, 1)
+	assert.Equal(t, apiv1.UpdatePostRequest{Queue: "Weekday mornings"}, ops.updated[0])
+}
+
 // toolText is a tool result's text, for assertions and failure messages.
 func toolText(res *mcp.CallToolResult) string {
 	var parts []string
@@ -597,4 +849,99 @@ func toolText(res *mcp.CallToolResult) string {
 		}
 	}
 	return strings.Join(parts, "\n")
+}
+
+func (f *fakeOps) ListAutomations(context.Context) (*apiv1.AutomationList, error) {
+	return &apiv1.AutomationList{Data: []apiv1.Automation{{ID: "fn1", AccountID: "ig1", Platform: "instagram",
+		Keywords: []string{"PRICE"}, Reply: "Here's the link", Enabled: true, Matched: 4, Sent: 3}}, Limit: 3}, nil
+}
+
+func (f *fakeOps) CreateAutomation(_ context.Context, req apiv1.CreateAutomationRequest) (*apiv1.Automation, error) {
+	f.automations = append(f.automations, req)
+	return &apiv1.Automation{ID: "fn2", AccountID: req.AccountID, Platform: "instagram", Keywords: req.Keywords, Reply: req.Reply, Enabled: !req.Paused}, nil
+}
+
+func (f *fakeOps) UpdateAutomation(_ context.Context, id string, req apiv1.UpdateAutomationRequest) (*apiv1.Automation, error) {
+	if f.automationEdits == nil {
+		f.automationEdits = map[string]apiv1.UpdateAutomationRequest{}
+	}
+	f.automationEdits[id] = req
+	// The API answers with the automation as it now is; nil keywords must
+	// still reach the model as a list.
+	return &apiv1.Automation{ID: id, AccountID: "ig1", Platform: "instagram"}, nil
+}
+
+func (f *fakeOps) DeleteAutomation(_ context.Context, id string) (*apiv1.DeleteAutomationResponse, error) {
+	f.automationsDeleted = append(f.automationsDeleted, id)
+	return &apiv1.DeleteAutomationResponse{ID: id, Deleted: true}, nil
+}
+
+func (f *fakeOps) ListInboxPosts(_ context.Context, q apiv1.InboxPostsQuery) (*apiv1.InboxPostList, error) {
+	f.inboxQueries = append(f.inboxQueries, q)
+	// No accounts list at all: the tool still answers with an empty one.
+	return &apiv1.InboxPostList{Data: []apiv1.InboxPost{{ID: "17890", AccountID: "ig1", Platform: "instagram", Username: "acme.studio",
+		Text: "New in", Comments: 2, PublishedAt: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}}}, nil
+}
+
+func (f *fakeOps) ListComments(_ context.Context, accountID, postID string) (*apiv1.CommentList, error) {
+	f.commentReads = append(f.commentReads, accountID+"/"+postID)
+	return &apiv1.CommentList{Data: []apiv1.Comment{{ID: "c1", Author: apiv1.InboxPerson{ID: "u1", Username: "ana"}, Text: "How much?",
+		Replies: []apiv1.Comment{{ID: "c2", ParentID: "c1", Author: apiv1.InboxPerson{ID: "ig1", Username: "acme.studio"}, Text: "£20", IsOwn: true}}}}}, nil
+}
+
+func (f *fakeOps) ReplyToComment(_ context.Context, req apiv1.ReplyToCommentRequest) (*apiv1.Comment, error) {
+	f.replies = append(f.replies, req)
+	return &apiv1.Comment{ID: "c3", ParentID: req.ParentID, Author: apiv1.InboxPerson{ID: "ig1", Username: "acme.studio"}, Text: req.Text, IsOwn: true}, nil
+}
+
+func (f *fakeOps) ListConversations(_ context.Context, q apiv1.InboxQuery) (*apiv1.ConversationList, error) {
+	f.conversationQueries = append(f.conversationQueries, q)
+	return &apiv1.ConversationList{Data: []apiv1.Conversation{{ID: "t1", AccountID: "ig1", Platform: "instagram",
+		Participant: apiv1.InboxPerson{ID: "u1", Username: "ana"}, LastMessage: "Hi"}},
+		Accounts: []apiv1.InboxAccount{{AccountID: "x1", Platform: "x", Supported: false, Reason: "X is never read"}}}, nil
+}
+
+func (f *fakeOps) ListMessages(_ context.Context, accountID, conversationID string) (*apiv1.MessageList, error) {
+	f.messageReads = append(f.messageReads, accountID+"/"+conversationID)
+	return &apiv1.MessageList{Data: []apiv1.Message{{ID: "m1", Text: "Here's the link", FromMe: true, Automated: true}}}, nil
+}
+
+func (f *fakeOps) SendMessage(_ context.Context, req apiv1.SendMessageRequest) (*apiv1.Message, error) {
+	f.messages = append(f.messages, req)
+	if req.ConversationID == "stale" {
+		return nil, &apiv1.APIError{Status: http.StatusUnprocessableEntity, Code: apiv1.CodeValidation,
+			Message: "Instagram lets a business reply only within 24 hours of the person's last message"}
+	}
+	return &apiv1.Message{ID: "m2", Text: req.Text, FromMe: true}, nil
+}
+
+func (f *fakeOps) ListPinterestBoards(_ context.Context, accountID string) (*apiv1.PinterestBoardList, error) {
+	f.boardReads = append(f.boardReads, accountID)
+	return &apiv1.PinterestBoardList{Data: []apiv1.PinterestBoard{{ID: "b1", Name: "Recipes", Privacy: "PUBLIC", Default: true}}, DefaultBoardID: "b1"}, nil
+}
+
+func (f *fakeOps) CreatePinterestBoard(_ context.Context, accountID string, req apiv1.CreatePinterestBoardRequest) (*apiv1.CreatePinterestBoardResponse, error) {
+	f.boards = append(f.boards, accountID+"/"+req.Name)
+	return &apiv1.CreatePinterestBoardResponse{Board: apiv1.PinterestBoard{ID: "b2", Name: req.Name, Privacy: "PUBLIC"}, DefaultBoardID: "b1"}, nil
+}
+
+func (f *fakeOps) SetDefaultPinterestBoard(_ context.Context, accountID string, req apiv1.SetDefaultBoardRequest) (*apiv1.Account, error) {
+	f.defaultBoards = append(f.defaultBoards, accountID+"/"+req.Board)
+	return &apiv1.Account{ID: accountID, Platform: "pinterest", Username: "acme", DefaultBoardID: "b2"}, nil
+}
+
+func (f *fakeOps) GetTikTokCreatorInfo(_ context.Context, accountID string) (*apiv1.TikTokCreatorInfo, error) {
+	f.creatorReads = append(f.creatorReads, accountID)
+	return &apiv1.TikTokCreatorInfo{AccountID: accountID, Nickname: "Acme", PrivacyLevelOptions: []string{"PUBLIC_TO_EVERYONE", "SELF_ONLY"},
+		DuetDisabled: true, MaxVideoDurationSec: 600}, nil
+}
+
+func (f *fakeOps) MoveAccount(_ context.Context, accountID string, req apiv1.MoveAccountRequest) (*apiv1.Account, error) {
+	f.moves = append(f.moves, accountID+"->"+req.Profile)
+	return &apiv1.Account{ID: accountID, Platform: "instagram", Username: "acme.studio", ProfileID: "8f2c1a9e", ProfileName: req.Profile}, nil
+}
+
+func (f *fakeOps) DisconnectAccount(_ context.Context, accountID string) (*apiv1.DisconnectAccountResponse, error) {
+	f.disconnects = append(f.disconnects, accountID)
+	return &apiv1.DisconnectAccountResponse{ID: accountID, Disconnected: true, Message: "2 scheduled posts to it will fail."}, nil
 }
