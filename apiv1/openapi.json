@@ -6434,6 +6434,13 @@
           "pinterest": {
             "$ref": "#/components/schemas/PinterestOptions",
             "description": "The options it was saved with, when it has any."
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "On a post just created or rescheduled: an account would publish more in 24 hours than its platform allows an app to (Instagram 50, Threads 250, TikTok about 15, LinkedIn about 50), so the posts past it would fail. The post is saved anyway."
           }
         },
         "required": [

@@ -498,6 +498,11 @@ type Post struct {
 	TikTok    *TikTokOptions    `json:"tiktok,omitempty"`
 	YouTube   *YouTubeOptions   `json:"youtube,omitempty"`
 	Pinterest *PinterestOptions `json:"pinterest,omitempty"`
+	// Warnings, on a post just created or rescheduled, say an account would
+	// publish more in 24 hours than its platform allows an app to (Instagram
+	// 50, Threads 250, TikTok about 15, LinkedIn about 50), so the posts past
+	// it would fail. The post is saved anyway.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // PostAuthor names a person on the account. Name is empty when the person

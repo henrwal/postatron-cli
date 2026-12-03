@@ -184,6 +184,7 @@ Only the account's owner can do either; a team member's connection is refused wi
 | X posts left this month (other posts are unlimited) | `get_usage` | `get-usage` |
 
 - A post's `deliveries` hold one entry per account: `published` with a `url`, or `failed` with an `error` and an `error_code`. Report failures account by account; a post can be `partial`. A `published` delivery with `warning: true` went out, and its `error` is about something after it, such as a first comment; do not call it a failure.
+- A post that comes back with `warnings` was saved, but an account would publish more that day than its platform allows an app to (Instagram 50, Threads 250, TikTok about 15, LinkedIn about 50), so some would fail. Tell the person, and offer to spread them out with `update_post`.
 - A draft with `unpublished.reason` `no_plan` came due while the account had no plan and went back to the drafts. Once there is a plan, offer to schedule or publish it with `update_post`.
 - Analytics: YouTube's numbers are in the per-platform totals, but YouTube's policies keep them out of engagement rates and `top_posts`. Each account is read at most once an hour, so asking again sooner gives the same numbers (`next_sync_at` says when they refresh).
 

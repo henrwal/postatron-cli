@@ -378,6 +378,8 @@ Every post, here and from the other endpoints, also carries:
 - `unpublished`: `{reason, due_at}` on a draft that came due and went back to the drafts instead of out.
   The only reason is `no_plan`: the account had no plan when the post was due.
   Nothing is lost; once there is a plan, schedule or publish it again with `PATCH /v1/posts/{id}`, which clears `unpublished`.
+- `warnings`: on a post just created or rescheduled, sentences saying an account would publish more in 24 hours than its platform lets an app publish for it (Instagram 50, Threads 250, TikTok about 15, LinkedIn about 50), so the posts past it would fail.
+  The post is saved anyway; spread the posts out, or leave them if the person knows better.
 
 ### Deliveries
 
