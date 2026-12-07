@@ -10,19 +10,16 @@ Accounts are grouped into **profiles**, usually one per brand or client, with at
 
 ## Pick a way in
 
-Use the first of these that works, and stay with it for the whole task.
+Use Postatron's MCP tools, such as `list_profiles` and `create_post`, from `https://api.postatron.com/mcp` or the local `postatron-mcp`.
+If the person works in a terminal where the `postatron` CLI is already set up, its commands mirror the tools (see the table below); run them with `--json` so you read the API's own response.
 
-1. **MCP tools.** If tools such as `list_profiles` and `create_post` are available (from `https://api.postatron.com/mcp` or the local `postatron-mcp`), use them.
-2. **CLI.** If `command -v postatron` succeeds and `POSTATRON_API_KEY` is set, use `postatron`, always with `--json` so you read the API's own response.
-3. **REST.** Otherwise call `https://api.postatron.com/v1/...` with `Authorization: Bearer $POSTATRON_API_KEY`. See [reference.md](reference.md).
-
-If none is set up, tell the person how to connect and stop:
+If neither is set up, tell the person how to connect and stop:
 
 - Claude: Settings → Connectors → Browse connectors, find Postatron and click Connect (or open https://claude.ai/directory/postatron), then sign in. Where the directory is not offered, add a custom connector with the URL `https://api.postatron.com/mcp`.
 - Claude Code: `/plugin install postatron --marketplace henrwal/postatron-cli` (or `claude mcp add --transport http postatron https://api.postatron.com/mcp`), then `/mcp` to sign in.
 - Cursor: install the Postatron plugin, or add the server at https://api.postatron.com/mcp in Cursor's MCP settings, and sign in when asked.
 - Gemini CLI: `gemini extensions install https://github.com/henrwal/postatron-cli`, then `/mcp auth postatron`.
-- Terminal: create a key at https://postatron.com/dashboard/api, `export POSTATRON_API_KEY=...`, and install the CLI with `go install github.com/henrwal/postatron-cli/cmd/postatron@latest` or a binary from https://github.com/henrwal/postatron-cli/releases.
+- Terminal: the CLI's setup is at https://github.com/henrwal/postatron-cli, and the REST API's reference at https://postatron.com/docs/api.
 
 Never ask for the API key in the conversation, and never print it.
 

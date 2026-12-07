@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "postatron",
-      "source": "./",
+      "source": "./plugin",
       "description": "Schedule, publish and manage social media posts, and see how they performed.",
       "category": "productivity",
       "tags": ["social media", "scheduling", "mcp"]
