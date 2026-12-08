@@ -251,10 +251,13 @@ Content and media:
   TikTok counts in UTF-16, so an emoji counts as two.
 - `media_urls`: public `https` links to images or one video, fetched by the server.
   Addresses inside a private network are refused.
-- `media_ids`: upload ids from `POST /v1/media/uploads`, for files on someone's own device.
-- Up to four media items across both, and a post cannot mix images and video.
+- `media_urls` takes at most 10 links; more files go through `media_ids`.
+- `media_ids`: upload ids from `POST /v1/media/uploads`, for files on someone's own device, or from `POST /v1/slides`.
+- Up to 35 images or one video across both, and a post cannot mix images and video.
+- A post takes no more images than every one of its platforms does: TikTok 35, LinkedIn 20, Instagram and Facebook 10, Pinterest 5, X and Bluesky 4, Threads 1.
+  A post over one platform's number is refused with `422` naming it.
 - Instagram and TikTok need an image or a video; YouTube needs a video.
-- Pinterest needs an image, two to four images for a carousel, or one video, and a board for every Pinterest account, named in `pinterest` or the account's default (see Pinterest boards below).
+- Pinterest needs an image, two to five images for a carousel, or one video, and a board for every Pinterest account, named in `pinterest` or the account's default (see Pinterest boards below).
 - An account that cannot post until it is connected again (`status: "reconnect_required"` in `GET /v1/accounts`) is refused with `422 reconnect_required`, as the dashboard refuses it, rather than accepted only to fail when the post goes out.
 - `scheduled_at` is RFC 3339 and must be at least 5 minutes ahead; omit it to publish now.
 - `queue` (a name or id from `GET /v1/queues`) schedules the post for that queue's next free slot instead; it cannot be combined with `scheduled_at`.
@@ -1058,6 +1061,51 @@ The link carries no credential; someone who intercepts it gets a sign-in page.
 
 `status` is `PENDING` until the file arrives and `READY` afterwards.
 Pass a ready id to `POST /v1/posts` in `media_ids`.
+
+### POST /v1/slides
+
+Draws the slides of a slideshow, a TikTok photo post or an Instagram carousel, from text, and stores each as an upload, ready for `media_ids`.
+Each slide is its words set in large type (Inter ExtraBold) on a photo or a plain colour, as large as they fit.
+Every slide of a request shares its size, style and position, so the set matches.
+
+```json
+{
+  "style": "outline",
+  "slides": [
+    { "text": "5 habits that changed my mornings", "image_id": "u_..." },
+    { "text": "1. Phone stays in the kitchen until 8am" },
+    { "text": "2. Ten minutes outside before coffee", "image_url": "https://example.com/walk.jpg" }
+  ]
+}
+```
+
+- `slides`: 1 to 35, in order.
+  Each has `text` (up to 300 characters; a line break starts a new line), and may have `image_url` (a public `https` JPEG, PNG, GIF or WebP, at most 25 MB) or `image_id` (a `READY` upload) for its background, cropped from the centre to fill the slide, and `background` (`#rrggbb`) for its own colour.
+  A slide needs text, a photo, or both.
+- `size`: `portrait` (1080 by 1920, TikTok and Reels; the default), `feed` (1080 by 1350, the Instagram feed) or `square` (1080 by 1080).
+  A portrait slide keeps its words clear of what TikTok and Reels draw over the picture.
+- `style`: `outline` (white words edged in black; the default), `box` (black words on white boxes) or `plain` (white words with a soft shadow, the photo dimmed a little; dark words on a light colour).
+- `position`: `center` (the default), `top` or `bottom`.
+- `background`: the colour of slides with no photo, by default near-black `#111113`.
+
+Latin, Cyrillic, Greek and Vietnamese text draws; emoji cannot, and are left out and named in `warnings`.
+A slide with too much text to fit is refused with `422`, and so is a photo that cannot be read (an iPhone's HEIC needs converting to JPEG).
+
+Response `201 Created`:
+
+```json
+{
+  "media_ids": ["u_...", "u_...", "u_..."],
+  "slides": [{ "id": "u_...", "url": "https://d3rqkc4kz5xcpv.cloudfront.net/uploads/.../slide-01.jpg" }],
+  "width": 1080,
+  "height": 1920,
+  "hint": "Show the person the slides (each url) and post them only once they are happy: pass media_ids to create_post in this order. They work as media ids for 24 hours."
+}
+```
+
+The ids work in `media_ids` for 24 hours.
+Nothing is published, and drawing slides costs no quota.
+It takes the `posts:write` scope and the write rate limit.
 
 ## Webhooks
 

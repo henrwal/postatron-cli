@@ -48,8 +48,9 @@ There are two ways to connect, with the same tools:
 | `get_analytics` | `GET /v1/analytics` | `range`, `platform`, `account_id`, `profile`, `source` |
 | `create_upload` | `POST /v1/media/uploads` | `purpose` |
 | `get_upload` | `GET /v1/media/uploads/{id}` | `upload_id` |
+| `render_slides` | `POST /v1/slides` | `slides` (required), `size`, `style`, `position`, `background` |
 
-The forty tools, their arguments, descriptions and hints are the same on both servers.
+The forty-one tools, their arguments, descriptions and hints are the same on both servers.
 The per-platform options (`x`, `instagram`, `tiktok`, `youtube`, `pinterest`) take the fields `docs/api.md` lists under Platform options; for example `{"instagram": {"image_shape": "square"}}` sends a feed image or carousel to Instagram cropped square from the centre.
 The local server also takes `id` in place of `post_id` on `get_post` and `delete_post`, the name it used before.
 Tool calls are metered and rate limited exactly like the API (see `docs/api.md`).
@@ -74,7 +75,7 @@ A post to Pinterest is saved to a board: `pinterest.board`, by id or by name, or
 Left out, the account's default board is used (`default_board_id` in `list_accounts`).
 An unknown board is refused, and the error lists the account's board names, so the agent can ask the person which one they meant; no board and no default gets the same list.
 `list_pinterest_boards` lists them up front.
-Pinterest takes `title` (up to 100 characters, by default the first line of `content`), `description` (up to 800, in place of `content`) and `link`, and needs an image, a carousel of up to four, or one video.
+Pinterest takes `title` (up to 100 characters, by default the first line of `content`), `description` (up to 800, in place of `content`) and `link`, and needs an image, a carousel of up to five, or one video.
 Only Pinterest business accounts can be connected; a free one will do.
 `get_analytics` does not cover X or Pinterest.
 
@@ -173,7 +174,7 @@ Or build from a checkout: `make build` produces `bin/postatron-mcp` and `bin/pos
 
    If `postatron-mcp` is not on Claude's `PATH`, use the absolute path, for example `/Users/you/go/bin/postatron-mcp`.
 3. Restart Claude Desktop.
-   The tools icon shows `postatron` with forty tools.
+   The tools icon shows `postatron` with forty-one tools.
 
 ### Claude Code
 
@@ -209,6 +210,10 @@ Logs go to stderr; stdout carries the protocol and must stay clean.
 > **You:** Actually cancel that.
 >
 > **Claude** calls `delete_post` with the id and reports `cancelled: true`.
+>
+> **You:** Turn our five spring care tips into a TikTok slideshow.
+>
+> **Claude** writes a hook and one tip a slide with you, calls `render_slides` with `{"slides": [{"text": "5 ways to keep spring flowers fresh"}, {"text": "1. Cut the stems at an angle"}, ...]}`, shows you the slides, and once you are happy calls `create_post` with the returned `media_ids`.
 >
 > **You:** Did yesterday's launch post go out everywhere?
 >

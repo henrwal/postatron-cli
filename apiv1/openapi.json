@@ -73,7 +73,7 @@
     },
     {
       "name": "Media",
-      "description": "Upload slots for files on a person's own device."
+      "description": "Upload slots for files on a person's own device, and slides drawn from text."
     },
     {
       "name": "Webhooks",
@@ -89,7 +89,7 @@
       "post": {
         "operationId": "createPost",
         "summary": "Create a post",
-        "description": "Creates a post on one or more connected accounts: now, at `scheduled_at`, or in a queue's next free slot (`queue`).\n\nChoose the accounts with `account_ids` or `platforms` (narrowed by `profile`). Platform options (`x`, `instagram`, `tiktok`, `youtube`, `pinterest`) are the dashboard composer's settings, checked by the same rules, and each needs an account on its platform among the post's accounts.\n\nMedia: up to four items across `media_urls` and `media_ids`, never images and video together. Instagram and TikTok need an image or a video, YouTube a video, Pinterest an image (two to four for a carousel) or one video.\n\nThe post is checked as a whole before anything is stored or counted, and refused with `422` when it breaks a rule: text over a platform's limit, media a platform cannot take, `scheduled_at` less than 5 minutes ahead, an account that needs reconnecting (`reconnect_required`), an unknown Pinterest board, TikTok settings the creator's account does not allow.\n\nPosts are not capped, except on X: each X account is one X post against the plan's monthly cap (each tweet of a thread counts as one), and one whose text has a link is also an X link post. They are counted when the post is made, whether it goes now or later. Send an `Idempotency-Key` to make the request safe to repeat.",
+        "description": "Creates a post on one or more connected accounts: now, at `scheduled_at`, or in a queue's next free slot (`queue`).\n\nChoose the accounts with `account_ids` or `platforms` (narrowed by `profile`). Platform options (`x`, `instagram`, `tiktok`, `youtube`, `pinterest`) are the dashboard composer's settings, checked by the same rules, and each needs an account on its platform among the post's accounts.\n\nMedia: up to 35 images or one video across `media_urls` and `media_ids` (at most 10 of them `media_urls`), never images and video together, and no more images than every platform of the post takes: TikTok 35, LinkedIn 20, Instagram and Facebook 10, Pinterest 5, X and Bluesky 4, Threads 1. Instagram and TikTok need an image or a video, YouTube a video, Pinterest an image (two to five for a carousel) or one video. `POST /v1/slides` draws slides from text for a TikTok photo post or a carousel.\n\nThe post is checked as a whole before anything is stored or counted, and refused with `422` when it breaks a rule: text over a platform's limit, media a platform cannot take, `scheduled_at` less than 5 minutes ahead, an account that needs reconnecting (`reconnect_required`), an unknown Pinterest board, TikTok settings the creator's account does not allow.\n\nPosts are not capped, except on X: each X account is one X post against the plan's monthly cap (each tweet of a thread counts as one), and one whose text has a link is also an X link post. They are counted when the post is made, whether it goes now or later. Send an `Idempotency-Key` to make the request safe to repeat.",
         "tags": [
           "Posts"
         ],
@@ -4032,6 +4032,123 @@
         }
       }
     },
+    "/v1/slides": {
+      "post": {
+        "operationId": "renderSlides",
+        "summary": "Draw slides",
+        "description": "Draws the slides of a slideshow, a TikTok photo post or an Instagram carousel, from text: each slide is its words set in large type (Inter ExtraBold), on a photo or a plain colour, sized to fit, and stored as an upload. Pass the returned `media_ids` to `POST /v1/posts` in order. Every slide of a request shares its size, style and position, so the set matches.\n\nWords go as large as they fit, from 92 down to 39 pixels on a 1080 pixel wide slide, and a portrait slide keeps them clear of what TikTok and Reels draw over the picture. Latin, Cyrillic, Greek and Vietnamese text draws; emoji cannot, and are left out and named in `warnings`. A slide with too much text to fit is refused with `422`. Nothing is published, and drawing slides costs no quota.",
+        "tags": [
+          "Media"
+        ],
+        "security": [
+          {
+            "ApiKey": [
+              "posts:write"
+            ]
+          },
+          {
+            "ApiKeyHeader": [
+              "posts:write"
+            ]
+          }
+        ],
+        "x-postatron-rate-limit": "write",
+        "requestBody": {
+          "description": "The slides, and how they look.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenderSlidesRequest"
+              },
+              "examples": {
+                "tiktok": {
+                  "summary": "A TikTok slideshow",
+                  "value": {
+                    "style": "outline",
+                    "slides": [
+                      {
+                        "text": "5 habits that changed my mornings",
+                        "image_id": "u_8f2c1a9e"
+                      },
+                      {
+                        "text": "1. Phone stays in the kitchen until 8am"
+                      },
+                      {
+                        "text": "2. Ten minutes outside before coffee",
+                        "image_url": "https://example.com/walk.jpg"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The slides, stored as uploads.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderedSlides"
+                },
+                "example": {
+                  "media_ids": [
+                    "u_3d7a01c2",
+                    "u_9b44e810",
+                    "u_c2f5a6d3"
+                  ],
+                  "slides": [
+                    {
+                      "id": "u_3d7a01c2",
+                      "url": "https://d3rqkc4kz5xcpv.cloudfront.net/uploads/a1/3d7a01c2-slide-01.jpg"
+                    },
+                    {
+                      "id": "u_9b44e810",
+                      "url": "https://d3rqkc4kz5xcpv.cloudfront.net/uploads/a1/9b44e810-slide-02.jpg"
+                    },
+                    {
+                      "id": "u_c2f5a6d3",
+                      "url": "https://d3rqkc4kz5xcpv.cloudfront.net/uploads/a1/c2f5a6d3-slide-03.jpg"
+                    }
+                  ],
+                  "width": 1080,
+                  "height": 1920,
+                  "hint": "Show the person the slides (each url) and post them only once they are happy: pass media_ids to create_post in this order."
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableEntity"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
     "/v1/webhooks": {
       "get": {
         "operationId": "listWebhooks",
@@ -6065,7 +6182,7 @@
       },
       "CreatePostRequest": {
         "type": "object",
-        "description": "A new post. Instagram and TikTok need an image or a video, YouTube a video, and Pinterest an image (two to four make a carousel) or one video. Each platform options object needs an account on its platform among the post's accounts.",
+        "description": "A new post. Instagram and TikTok need an image or a video, YouTube a video, and Pinterest an image (two to five make a carousel) or one video. Each platform options object needs an account on its platform among the post's accounts.",
         "properties": {
           "content": {
             "type": "string",
@@ -6097,14 +6214,14 @@
               "type": "string",
               "format": "uri"
             },
-            "description": "Public `https` links to images or one video, which the server downloads. Addresses inside a private network are refused. Up to four media items across `media_urls` and `media_ids`, and a post cannot mix images and video."
+            "description": "Public `https` links to images or one video, which the server downloads. Addresses inside a private network are refused. At most 10 links; up to 35 media items across `media_urls` and `media_ids`, no more images than every platform of the post takes, and a post cannot mix images and video."
           },
           "media_ids": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Upload ids from `POST /v1/media/uploads` whose status is `READY`, for files on a person's own device."
+            "description": "Upload ids whose status is `READY`, from `POST /v1/media/uploads` for files on a person's own device, or from `POST /v1/slides`."
           },
           "scheduled_at": {
             "type": "string",
@@ -9095,6 +9212,146 @@
               }
             }
           }
+        ]
+      },
+      "RenderSlidesRequest": {
+        "type": "object",
+        "description": "The slides of a slideshow, drawn in order.",
+        "properties": {
+          "slides": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 35,
+            "items": {
+              "$ref": "#/components/schemas/SlideInput"
+            },
+            "description": "1 to 35 slides, as many as TikTok takes in a photo post."
+          },
+          "size": {
+            "type": "string",
+            "enum": [
+              "portrait",
+              "feed",
+              "square"
+            ],
+            "description": "`portrait` (1080 by 1920, TikTok and Reels; the default), `feed` (1080 by 1350, the Instagram feed) or `square` (1080 by 1080)."
+          },
+          "style": {
+            "type": "string",
+            "enum": [
+              "outline",
+              "box",
+              "plain"
+            ],
+            "description": "`outline` (white words edged in black, TikTok's classic look; the default), `box` (black words on white boxes) or `plain` (white words with a soft shadow, the photo dimmed a little; dark words on a light colour)."
+          },
+          "position": {
+            "type": "string",
+            "enum": [
+              "center",
+              "top",
+              "bottom"
+            ],
+            "description": "Where the words sit: `center` (the default), `top` or `bottom`."
+          },
+          "background": {
+            "type": "string",
+            "pattern": "^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$",
+            "description": "The colour of slides with no photo, as `#rrggbb`; by default near-black, `#111113`."
+          }
+        },
+        "required": [
+          "slides"
+        ]
+      },
+      "SlideInput": {
+        "type": "object",
+        "description": "One slide: words, a photo behind them, or both. It needs one or the other.",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "The words, set as large as they fit, up to 300 characters. A line break starts a new line. Emoji cannot be drawn and are left out."
+          },
+          "image_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "A public `https` link to a JPEG, PNG, GIF or WebP photo for the background, cropped from its centre to fill the slide. Not with `image_id`."
+          },
+          "image_id": {
+            "type": "string",
+            "description": "An upload id whose status is `READY` (`POST /v1/media/uploads`) for the background photo, instead of `image_url`."
+          },
+          "background": {
+            "type": "string",
+            "pattern": "^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$",
+            "description": "This slide's colour when it has no photo, as `#rrggbb`, in place of the request's `background`."
+          }
+        }
+      },
+      "RenderedSlides": {
+        "type": "object",
+        "description": "Drawn slides, stored as uploads.",
+        "properties": {
+          "media_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The slides' upload ids, in order, for `media_ids` on `POST /v1/posts`."
+          },
+          "slides": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RenderedSlide"
+            },
+            "description": "The same uploads, each with a link to its image, to show the person before anything is posted."
+          },
+          "width": {
+            "type": "integer",
+            "description": "Every slide's width in pixels."
+          },
+          "height": {
+            "type": "integer",
+            "description": "Every slide's height in pixels."
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What was left out, such as emoji, a sentence each."
+          },
+          "hint": {
+            "type": "string",
+            "description": "What to do next, in a sentence or two."
+          }
+        },
+        "required": [
+          "media_ids",
+          "slides",
+          "width",
+          "height",
+          "hint"
+        ]
+      },
+      "RenderedSlide": {
+        "type": "object",
+        "description": "One drawn slide.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The slide's upload id."
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "The slide's image, a JPEG on Postatron's media CDN."
+          }
+        },
+        "required": [
+          "id",
+          "url"
         ]
       }
     }

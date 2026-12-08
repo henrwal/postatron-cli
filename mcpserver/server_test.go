@@ -17,6 +17,7 @@ import (
 )
 
 type fakeOps struct {
+	slides   []apiv1.RenderSlidesRequest
 	updated  []apiv1.UpdatePostRequest
 	connects []apiv1.ConnectAccountRequest
 	created  []apiv1.CreatePostRequest
@@ -182,6 +183,11 @@ func (f *fakeOps) GetAnalytics(_ context.Context, q apiv1.AnalyticsQuery) (*apiv
 		PerPlatform: []apiv1.AnalyticsPlatformRow{}, TopPosts: []apiv1.AnalyticsPost{}, Accounts: []apiv1.AnalyticsAccount{}}, nil
 }
 
+func (f *fakeOps) RenderSlides(_ context.Context, req apiv1.RenderSlidesRequest) (*apiv1.RenderedSlides, error) {
+	f.slides = append(f.slides, req)
+	return &apiv1.RenderedSlides{MediaIDs: []string{"s1"}, Slides: []apiv1.RenderedSlide{{ID: "s1", URL: "https://cdn.example/s1.jpg"}}, Width: 1080, Height: 1920, Hint: "Show the person."}, nil
+}
+
 func (f *fakeOps) CreateUpload(_ context.Context, _ apiv1.CreateUploadRequest) (*apiv1.Upload, error) {
 	return &apiv1.Upload{ID: "u1", Status: "PENDING", UploadURL: "https://postatron.com/dashboard/upload?u=u1"}, nil
 }
@@ -241,10 +247,10 @@ func TestExposesTheSameToolsAsTheRemoteServer(t *testing.T) {
 		assert.Equal(t, destructiveTools[tool.Name], *tool.Annotations.DestructiveHint,
 			"%s: destructiveHint must match the remote server, which marks tools that publish, message people, change or delete something that exists", tool.Name)
 	}
-	assert.Len(t, names, 40)
+	assert.Len(t, names, 41)
 	assert.ElementsMatch(t, []string{
 		"create_post", "list_posts", "get_post", "delete_post", "update_post", "connect_account", "list_accounts", "list_profiles",
-		"list_queues", "get_usage", "get_analytics", "create_upload", "get_upload",
+		"list_queues", "get_usage", "get_analytics", "create_upload", "get_upload", "render_slides",
 		"delete_posts", "create_queue", "update_queue", "delete_queue", "retry_post", "list_events",
 		"create_profile", "update_profile", "delete_profile", "create_connect_session", "get_connect_session",
 		"list_automations", "create_automation", "update_automation", "delete_automation",
@@ -444,6 +450,21 @@ func TestCreatePostTool(t *testing.T) {
 	assert.Equal(t, "Acme", ops.created[1].Profile)
 	assert.Equal(t, []string{"https://example.com/a.jpg"}, ops.created[1].MediaURLs)
 	assert.Equal(t, []string{"u1"}, ops.created[1].MediaIDs)
+}
+
+func TestRenderSlidesTool(t *testing.T) {
+	ops := &fakeOps{}
+	session := connect(t, ops)
+	res, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "render_slides", Arguments: map[string]any{
+		"style":  "box",
+		"slides": []any{map[string]any{"text": "5 habits"}, map[string]any{"text": "On a photo", "image_id": "u1"}},
+	}})
+	require.NoError(t, err)
+	require.False(t, res.IsError)
+	require.Len(t, ops.slides, 1)
+	assert.Equal(t, "box", ops.slides[0].Style)
+	assert.Equal(t, []apiv1.SlideInput{{Text: "5 habits"}, {Text: "On a photo", ImageID: "u1"}}, ops.slides[0].Slides)
+	assert.Contains(t, res.Content[0].(*mcp.TextContent).Text, `"media_ids":["s1"]`)
 }
 
 func TestProfileAnalyticsAndUploadTools(t *testing.T) {

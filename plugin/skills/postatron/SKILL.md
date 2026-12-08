@@ -1,6 +1,6 @@
 ---
 name: postatron
-description: Schedule, publish and manage social media posts through Postatron on X, LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube and Pinterest, and read how they performed. Use when someone asks to post or schedule something to social media ("schedule this to LinkedIn and X tomorrow at 9am"), to see or cancel scheduled posts, to check whether a post went out, to look at engagement, reach or plan usage, to read or answer comments and DMs, or to set up a comment-to-DM automation.
+description: Schedule, publish and manage social media posts through Postatron on X, LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube and Pinterest, and read how they performed. Use when someone asks to post or schedule something to social media ("schedule this to LinkedIn and X tomorrow at 9am"), to see or cancel scheduled posts, to check whether a post went out, to look at engagement, reach or plan usage, to read or answer comments and DMs, to set up a comment-to-DM automation, or to turn text into a slideshow for a TikTok photo post or an Instagram carousel.
 ---
 
 # Postatron
@@ -76,7 +76,7 @@ postatron create-post --json --content "..." --platforms linkedin,x --scheduled-
 | Instagram | 2,200 | an image or a video, required |
 | TikTok | 2,200 (a photo post's description 4,000) | an image or a video, required |
 | YouTube | | a video, required |
-| Pinterest | 800 (the Pin's description) | an image, two to four for a carousel, or one video, required |
+| Pinterest | 800 (the Pin's description) | an image, two to five for a carousel, or one video, required |
 
 When one text is too long for one platform, say which and offer a shorter version for it as a separate post, rather than cutting it silently.
 
@@ -84,7 +84,8 @@ When one text is too long for one platform, say which and offer a shorter versio
 
 - **A public https URL** (a page the person linked, a CDN file): pass it in `media_urls`. Postatron downloads it.
 - **A file on the person's device**, or one only you can see: you cannot send the bytes. Call `create_upload` (CLI `postatron create-upload --purpose "..."`), give the person the `upload_url`, and wait for them to say it is done. Then `get_upload` must show `READY`; pass its id in `media_ids`. Ask them to tell you when they have uploaded rather than polling.
-- Up to four items per post, all images or one video; never a mix.
+- Up to 35 items per post, all images or one video; never a mix. Each platform takes its own number of images: TikTok 35, LinkedIn 20, Instagram and Facebook 10, Pinterest 5, X and Bluesky 4, Threads 1.
+- **A slideshow** (a TikTok photo post or a carousel of text slides): write the slides with the person, a hook first and one point a slide, then call `render_slides` (CLI `postatron render-slides`). Show them the slide links before posting, and pass the returned `media_ids` to `create_post` in order. Emoji cannot be drawn, so put them in the caption.
 
 ## Platform options
 

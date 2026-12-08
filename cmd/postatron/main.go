@@ -110,6 +110,7 @@ func newRootCommand(stdout, stderr io.Writer) (*cobra.Command, *globals) {
 		newGetUsageCommand(g),
 		newGetAnalyticsCommand(g),
 		newCreateUploadCommand(g),
+		newRenderSlidesCommand(g),
 		newGetUploadCommand(g),
 		newWebhooksCommand(g),
 		newListAutomationsCommand(g),

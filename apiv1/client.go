@@ -248,6 +248,15 @@ func (c *Client) CreateUpload(ctx context.Context, req CreateUploadRequest) (*Up
 	return &out, nil
 }
 
+// RenderSlides calls POST /v1/slides.
+func (c *Client) RenderSlides(ctx context.Context, req RenderSlidesRequest) (*RenderedSlides, error) {
+	var out RenderedSlides
+	if err := c.do(ctx, http.MethodPost, "/v1/slides", nil, req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // GetUpload calls GET /v1/media/uploads/{id}.
 func (c *Client) GetUpload(ctx context.Context, id string) (*Upload, error) {
 	var out Upload

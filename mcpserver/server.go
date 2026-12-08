@@ -44,6 +44,7 @@ const (
 	ToolGetAnalytics   = "get_analytics"
 	ToolCreateUpload   = "create_upload"
 	ToolGetUpload      = "get_upload"
+	ToolRenderSlides   = "render_slides"
 
 	ToolCreateProfile        = "create_profile"
 	ToolUpdateProfile        = "update_profile"
@@ -104,8 +105,12 @@ const (
 		"it opens Postatron and starts that platform's sign-in. Nothing changes until they finish there, so wait for them to say it is done, then call list_accounts. " +
 		"Use it when they ask to post somewhere that is not connected yet, and with account_id when an account says reconnect_required or a delivery failed with error_code reconnect."
 	descCreateUpload = "Get a link the person can use to attach a photo or video from their own device. Give them the upload_url, wait for them to say they have uploaded it, check with get_upload, then pass the id to create_post as media_ids. Use this whenever the file is not already on the public internet."
-	descGetUpload    = "Report whether the person has uploaded their file yet. Status is PENDING until they do and READY afterwards. Do not poll in a tight loop: ask them to tell you when they are done."
-	descListEvents   = "The account's event log, newest first, as the dashboard's Logs page shows it: each post's outcome on every account (a failure with its error_code), " +
+	descRenderSlides = "Draw slides for a slideshow, a TikTok photo post or an Instagram carousel: each slide is its words in large type on a photo or a plain colour, sized to fit. " +
+		"Write short slides with the person (a hook first, then one point a slide, a line or two each, at most 300 characters), and give a slide a photo with image_url or image_id when they want one. " +
+		"It returns media_ids in order and a url for each slide: show the person the slides, and once they are happy pass media_ids to create_post. " +
+		"A post takes up to 35 slides on TikTok, 20 on LinkedIn, 10 on Instagram and Facebook, 5 on Pinterest, and 4 on X and Bluesky. Emoji can't be drawn, so put them in the caption. Nothing is posted."
+	descGetUpload  = "Report whether the person has uploaded their file yet. Status is PENDING until they do and READY afterwards. Do not poll in a tight loop: ask them to tell you when they are done."
+	descListEvents = "The account's event log, newest first, as the dashboard's Logs page shows it: each post's outcome on every account (a failure with its error_code), " +
 		"accounts connected, disconnected or needing a reconnect, and API or MCP calls that changed something or were refused. " +
 		"Use it to find what failed recently and why; retry_post sends a failed post again."
 	descGetAnalytics = "How the user's posts and accounts are performing over the last 7, 30, 90 or 365 days: engagement rate, " +
@@ -162,8 +167,8 @@ type CreatePostInput struct {
 	Profile        string                  `json:"profile,omitempty" jsonschema:"A profile name or id from list_profiles. Needed with platforms when a platform has accounts in more than one profile; if you are not sure which brand the person means, ask rather than guess."`
 	ScheduledAt    string                  `json:"scheduled_at,omitempty" jsonschema:"RFC 3339 timestamp to publish at. Omit to publish now."`
 	Queue          string                  `json:"queue,omitempty" jsonschema:"A queue name or id from list_queues: the post goes out in that queue's next free slot instead of at scheduled_at. Its accounts must be in the queue's profile, which is also what platforms means when profile is omitted."`
-	MediaURLs      []string                `json:"media_urls,omitempty" jsonschema:"Public https URLs of images or video to attach. They must be reachable from the open internet."`
-	MediaIDs       []string                `json:"media_ids,omitempty" jsonschema:"Upload ids from create_upload, for files the person picked in their browser. Use this for anything on their own device; four media items in total across media_ids and media_urls."`
+	MediaURLs      []string                `json:"media_urls,omitempty" jsonschema:"Public https URLs of images or video to attach, at most 10. They must be reachable from the open internet."`
+	MediaIDs       []string                `json:"media_ids,omitempty" jsonschema:"Upload ids from create_upload, for files the person picked in their browser, or from render_slides. Use this for anything on their own device. Up to 35 images or one video across media_ids and media_urls, and no more images than each platform takes: TikTok 35, LinkedIn 20, Instagram and Facebook 10, Pinterest 5, X and Bluesky 4, Threads 1."`
 	X              *apiv1.XOptions         `json:"x,omitempty" jsonschema:"X-only options: a thread, a poll, who can reply, a Community, X-only text. content (X-only text), thread (replies under the first tweet, each with content and optional media_urls or media_ids), community (id or link), share_with_followers, reply_settings (following, mentioned_users, subscribers or verified), long_post (Premium only), poll (options and duration_minutes; no media with a poll)."`
 	Instagram      *apiv1.InstagramOptions `json:"instagram,omitempty" jsonschema:"Instagram-only options: post_type (auto, feed, story, reel or carousel), caption (Instagram-only text), first_comment, collaborators (up to 3 usernames), user_tags, ai_generated, trial_reel (manual or performance, reels only), image_shape (original, square, portrait or landscape; feed images and carousels)."`
 	TikTok         *apiv1.TikTokOptions    `json:"tiktok,omitempty" jsonschema:"TikTok settings. With privacy the post is published directly, and TikTok needs disable_comment, commercial_content and music_usage_confirmed, plus disable_duet and disable_stitch for a video. Ask the person for these rather than choosing them. With draft, or with no tiktok block, it goes to the creator's TikTok inbox to finish in the app. title is a video's caption (up to 2200, replacing content) or a photo post's title (up to 90); description is a photo post's text (up to 4000); privacy is public_to_everyone, mutual_follow_friends, follower_of_creator or self_only. music_usage_confirmed is the person accepting TikTok's declaration: show them \"By posting, you agree to TikTok's Music Usage Confirmation\" (with branded_content: \"...TikTok's Branded Content Policy and Music Usage Confirmation\") and never agree for them."`
@@ -414,6 +419,15 @@ type AnalyticsInput struct {
 // CreateUploadInput is the create_upload tool input.
 type CreateUploadInput struct {
 	Purpose string `json:"purpose,omitempty" jsonschema:"Optional note shown on the upload page, e.g. \"photo for your Tuesday post\", so they know what they are attaching."`
+}
+
+// RenderSlidesInput is the render_slides tool input.
+type RenderSlidesInput struct {
+	Slides     []apiv1.SlideInput `json:"slides" jsonschema:"1 to 35 slides, in order. Each has text (up to 300 characters; a line break starts a new line), and may have image_url (a public https photo) or image_id (an upload id) for its background, and background (#rrggbb) for its own colour."`
+	Size       string             `json:"size,omitempty" jsonschema:"portrait (1080 by 1920, TikTok and Reels; the default), feed (1080 by 1350, the Instagram feed) or square (1080 by 1080)."`
+	Style      string             `json:"style,omitempty" jsonschema:"outline (white words edged in black, TikTok's classic look; the default), box (black words on white boxes) or plain (white words with a soft shadow)."`
+	Position   string             `json:"position,omitempty" jsonschema:"Where the words sit: center (the default), top or bottom."`
+	Background string             `json:"background,omitempty" jsonschema:"The colour of slides with no photo, as #rrggbb; by default near-black."`
 }
 
 // UploadIDInput is the get_upload tool input.
@@ -715,6 +729,17 @@ func New(ops apiv1.Operations) *mcp.Server {
 			out, err := ops.GetUpload(ctx, strings.TrimSpace(in.ID))
 			if err != nil {
 				return handleError[*apiv1.Upload](err)
+			}
+			return nil, out, nil
+		})
+
+	mcp.AddTool(server, describe(&mcp.Tool{Name: ToolRenderSlides, Description: descRenderSlides}),
+		func(ctx context.Context, _ *mcp.CallToolRequest, in RenderSlidesInput) (*mcp.CallToolResult, *apiv1.RenderedSlides, error) {
+			out, err := ops.RenderSlides(ctx, apiv1.RenderSlidesRequest{
+				Slides: in.Slides, Size: in.Size, Style: in.Style, Position: in.Position, Background: in.Background,
+			})
+			if err != nil {
+				return handleError[*apiv1.RenderedSlides](err)
 			}
 			return nil, out, nil
 		})
@@ -1092,9 +1117,11 @@ var toolNotes = map[string]mcp.ToolAnnotations{
 	ToolConnectAccount: {Title: "Connect a social account", DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(true)},
 	ToolCreateUpload:   {Title: "Ask the person to attach a file", DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(false)},
 	ToolGetUpload:      readOnly("Check whether a file has been attached"),
-	ToolListEvents:     readOnly("List recent events"),
-	ToolGetAnalytics:   readOnly("Get post analytics"),
-	ToolGetUsage:       readOnly("Get plan usage"),
+	// Draws new images and stores them as uploads; nothing is posted.
+	ToolRenderSlides: {Title: "Draw slides", DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(false)},
+	ToolListEvents:   readOnly("List recent events"),
+	ToolGetAnalytics: readOnly("Get post analytics"),
+	ToolGetUsage:     readOnly("Get plan usage"),
 	// Profiles are the person's own settings, like queues.
 	ToolCreateProfile: {Title: "Create a profile", DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(false)},
 	ToolUpdateProfile: {Title: "Rename a profile", DestructiveHint: boolPtr(true), IdempotentHint: true, OpenWorldHint: boolPtr(false)},

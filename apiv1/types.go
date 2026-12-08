@@ -1021,6 +1021,7 @@ type Operations interface {
 	GetAnalytics(ctx context.Context, query AnalyticsQuery) (*AnalyticsReport, error)
 	CreateUpload(ctx context.Context, req CreateUploadRequest) (*Upload, error)
 	GetUpload(ctx context.Context, id string) (*Upload, error)
+	RenderSlides(ctx context.Context, req RenderSlidesRequest) (*RenderedSlides, error)
 	ListAutomations(ctx context.Context) (*AutomationList, error)
 	CreateAutomation(ctx context.Context, req CreateAutomationRequest) (*Automation, error)
 	UpdateAutomation(ctx context.Context, id string, req UpdateAutomationRequest) (*Automation, error)

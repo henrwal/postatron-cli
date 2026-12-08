@@ -1,0 +1,85 @@
+package apiv1
+
+// Slide sizes, styles and positions for RenderSlidesRequest.
+const (
+	// SlideSizePortrait is 9:16, 1080 by 1920: TikTok, Reels and Stories.
+	SlideSizePortrait = "portrait"
+	// SlideSizeFeed is 4:5, 1080 by 1350: the Instagram feed.
+	SlideSizeFeed = "feed"
+	// SlideSizeSquare is 1:1, 1080 by 1080.
+	SlideSizeSquare = "square"
+
+	// SlideStyleOutline is white type with a black outline, TikTok's
+	// classic look.
+	SlideStyleOutline = "outline"
+	// SlideStyleBox is black type on white boxes, one per line.
+	SlideStyleBox = "box"
+	// SlideStylePlain is type with a soft shadow, the photo dimmed a little.
+	SlideStylePlain = "plain"
+
+	SlidePositionCenter = "center"
+	SlidePositionTop    = "top"
+	SlidePositionBottom = "bottom"
+
+	// MaxSlides is the most slides one request draws, as many photos as
+	// TikTok takes in one post.
+	MaxSlides = 35
+	// MaxSlideTextRunes is the most text one slide takes, in characters.
+	MaxSlideTextRunes = 300
+)
+
+// RenderSlidesRequest is the body of POST /v1/slides: the slides of a
+// slideshow, drawn as images and stored as uploads, ready for media_ids.
+type RenderSlidesRequest struct {
+	// Slides are drawn in order, 1 to MaxSlides of them.
+	Slides []SlideInput `json:"slides"`
+	// Size is portrait (the default), feed or square.
+	Size string `json:"size,omitempty"`
+	// Style is outline (the default), box or plain.
+	Style string `json:"style,omitempty"`
+	// Position is where the words sit: center (the default), top or bottom.
+	Position string `json:"position,omitempty"`
+	// Background is the colour of slides with no photo, as #rrggbb; by
+	// default near-black.
+	Background string `json:"background,omitempty"`
+}
+
+// SlideInput is one slide: words, a photo behind them, or both.
+type SlideInput struct {
+	// Text is set as large as it fits, up to MaxSlideTextRunes characters;
+	// a line break starts a new line. Emoji cannot be drawn and are left out.
+	Text string `json:"text,omitempty"`
+	// ImageURL is a public https link to a photo for the background,
+	// cropped from its centre to fill the slide.
+	ImageURL string `json:"image_url,omitempty"`
+	// ImageID is an upload id (create_upload, or a file attached in the
+	// chat) for the background photo, instead of ImageURL.
+	ImageID string `json:"image_id,omitempty"`
+	// Background is this slide's colour when it has no photo, as #rrggbb.
+	Background string `json:"background,omitempty"`
+}
+
+// RenderedSlides is what POST /v1/slides returns.
+type RenderedSlides struct {
+	// MediaIDs are the slides' upload ids, in order, for create_post's
+	// media_ids.
+	MediaIDs []string `json:"media_ids"`
+	// Slides are the same uploads with a link to each image, to show the
+	// person before anything is posted.
+	Slides []RenderedSlide `json:"slides"`
+	// Width and Height are every slide's size in pixels.
+	Width  int `json:"width"`
+	Height int `json:"height"`
+	// Warnings say what was left out, such as emoji.
+	Warnings []string `json:"warnings,omitempty"`
+	// Hint says what to do next, in a sentence or two.
+	Hint string `json:"hint"`
+}
+
+// RenderedSlide is one drawn slide.
+type RenderedSlide struct {
+	// ID is the slide's upload id.
+	ID string `json:"id"`
+	// URL is the slide's image, a JPEG.
+	URL string `json:"url"`
+}

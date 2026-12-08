@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -20,6 +23,7 @@ type fakeOps struct {
 	deleted      []string
 	analysed     []apiv1.AnalyticsQuery
 	purposes     []string
+	slides       []apiv1.RenderSlidesRequest
 	bulkDeleted  []string
 	queueCreates []apiv1.CreateQueueRequest
 	queueUpdates []apiv1.UpdateQueueRequest
@@ -175,6 +179,17 @@ func (f *fakeOps) GetAnalytics(_ context.Context, q apiv1.AnalyticsQuery) (*apiv
 	}, nil
 }
 
+func (f *fakeOps) RenderSlides(_ context.Context, req apiv1.RenderSlidesRequest) (*apiv1.RenderedSlides, error) {
+	f.slides = append(f.slides, req)
+	out := &apiv1.RenderedSlides{Width: 1080, Height: 1920, Warnings: []string{"Slide 1: 🔥 can't be drawn on a slide, so it was left out."}}
+	for i := range req.Slides {
+		id := fmt.Sprintf("s%d", i+1)
+		out.MediaIDs = append(out.MediaIDs, id)
+		out.Slides = append(out.Slides, apiv1.RenderedSlide{ID: id, URL: "https://cdn.example/" + id + ".jpg"})
+	}
+	return out, nil
+}
+
 func (f *fakeOps) CreateUpload(_ context.Context, req apiv1.CreateUploadRequest) (*apiv1.Upload, error) {
 	f.purposes = append(f.purposes, req.Purpose)
 	return &apiv1.Upload{ID: "u1", Status: "PENDING", UploadURL: "https://postatron.com/dashboard/upload?u=u1", ExpiresAt: "2026-10-07T09:00:00Z"}, nil
@@ -250,7 +265,7 @@ func TestCommands(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []string{
 		"create-post", "list-posts", "get-post", "delete-post", "list-accounts", "list-profiles", "list-queues", "get-usage", "get-analytics",
-		"create-upload", "get-upload", "update-post", "connect-account",
+		"create-upload", "get-upload", "render-slides", "update-post", "connect-account",
 		"delete-posts", "create-queue", "update-queue", "delete-queue", "retry-post", "list-events", "webhooks",
 		"create-profile", "rename-profile", "delete-profile", "create-connect-session", "get-connect-session",
 		"list-automations", "create-automation", "update-automation", "delete-automation",
@@ -578,6 +593,30 @@ func TestUploadCommands(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "Upload u1  [READY]")
 	assert.Contains(t, out, "shoe.jpg")
+}
+
+func TestRenderSlides(t *testing.T) {
+	ops := &fakeOps{}
+	out, err := run(t, ops, "render-slides", "--slide", "5 habits 🔥", "--slide", "1. Phone stays in the kitchen", "--style", "box")
+	require.NoError(t, err)
+	require.Len(t, ops.slides, 1)
+	assert.Equal(t, "box", ops.slides[0].Style)
+	assert.Equal(t, []apiv1.SlideInput{{Text: "5 habits 🔥"}, {Text: "1. Phone stays in the kitchen"}}, ops.slides[0].Slides)
+	assert.Contains(t, out, "2 slides, 1080 by 1920")
+	assert.Contains(t, out, "Media ids: s1,s2")
+	assert.Contains(t, out, "Note: Slide 1")
+
+	file := filepath.Join(t.TempDir(), "slides.json")
+	require.NoError(t, os.WriteFile(file, []byte(`{"style": "plain", "size": "feed", "slides": [{"text": "On a photo", "image_url": "https://example.com/a.jpg"}]}`), 0o600))
+	_, err = run(t, ops, "render-slides", "--from", file, "--style", "outline")
+	require.NoError(t, err)
+	got := ops.slides[1]
+	assert.Equal(t, "outline", got.Style, "a flag beside the file wins")
+	assert.Equal(t, "feed", got.Size)
+	assert.Equal(t, "https://example.com/a.jpg", got.Slides[0].ImageURL)
+
+	_, err = run(t, ops, "render-slides")
+	assert.Error(t, err)
 }
 
 func TestQueues(t *testing.T) {

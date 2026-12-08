@@ -64,6 +64,7 @@ Create keys at `https://postatron.com/dashboard/api`.
 | `postatron get-analytics` | `GET /v1/analytics` |
 | `postatron create-upload` | `POST /v1/media/uploads` |
 | `postatron get-upload <id>` | `GET /v1/media/uploads/{id}` |
+| `postatron render-slides` | `POST /v1/slides` |
 | `postatron webhooks list` | `GET /v1/webhooks` |
 | `postatron webhooks create` | `POST /v1/webhooks` |
 | `postatron webhooks delete <id>` | `DELETE /v1/webhooks/{id}` |
@@ -86,7 +87,7 @@ postatron create-post --content "New in store" --platforms x,instagram --profile
 | `--platforms` | Platforms to post to; the account on each in `--profile`. |
 | `--account-ids` | Specific accounts from `list-accounts`, instead of `--platforms`. |
 | `--profile` | Profile name or id. Needed with `--platforms` once a platform has accounts in more than one profile. |
-| `--media-urls` | Public `https` links to images or one video, up to four. Instagram, TikTok and Pinterest need one; YouTube needs a video. |
+| `--media-urls` | Public `https` links to images or one video, up to 10. Instagram, TikTok and Pinterest need one; YouTube needs a video. |
 | `--media-ids` | Upload ids from the API's upload endpoint. |
 | `--scheduled-at` | RFC 3339, at least 5 minutes ahead. Omit to publish now. |
 | `--queue` | A queue name or id: the post takes its next free slot. |
@@ -395,6 +396,17 @@ postatron get-upload u_...
 For a file that is not on the public internet.
 `create-upload` prints a link; the person opens it while signed in to Postatron and picks the file.
 Once `get-upload` reports `READY`, pass the id to `create-post --media-ids`.
+
+### render-slides
+
+```bash
+postatron render-slides --slide "5 habits that changed my mornings" --slide "1. Phone stays in the kitchen" --style box
+postatron render-slides --from slides.json
+```
+
+Draws a slideshow from text, for a TikTok photo post or a carousel, and prints each slide's link and the ids for `create-post --media-ids`, in order.
+Each `--slide` is one slide's words on a plain colour; for photos behind the words, `--from` takes a JSON file (or `-` for standard input) holding the whole `POST /v1/slides` request.
+`--size`, `--style`, `--position` and `--background` work with either, and win over the file.
 
 ### webhooks
 
