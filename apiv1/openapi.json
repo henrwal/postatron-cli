@@ -9274,7 +9274,7 @@
               "top",
               "bottom"
             ],
-            "description": "Where the words sit: `auto` (the default: centred on a plain colour, and on a photo wherever the photo is calmest, so they land on sky or a wall rather than across a face), `center`, `top` or `bottom`."
+            "description": "Where the words sit: `auto` (the default: centred on a plain colour, and on a photo wherever the photo is calmest, so they land on sky or a wall rather than across a busy pattern; it cannot see faces, so choose `top` or `bottom` when a photo has one mid-frame), `center`, `top` or `bottom`."
           },
           "background": {
             "type": "string",

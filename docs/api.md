@@ -1089,7 +1089,7 @@ Every slide of a request shares its size, style and position, so the set matches
 - `size`: `portrait` (1080 by 1920, TikTok and Reels; the default), `feed` (1080 by 1350, the Instagram feed) or `square` (1080 by 1080).
   A portrait slide keeps its words clear of what TikTok and Reels draw over the picture.
 - `style`: `outline` (white words edged in black; the default), `box` (black words on white boxes) or `plain` (white words with a soft shadow, the photo dimmed a little; dark words on a light colour).
-- `position`: `auto` (the default: centred on a plain colour, and on a photo wherever the photo is calmest, so the words land on sky or a wall rather than across a face), `center`, `top` or `bottom`.
+- `position`: `auto` (the default: centred on a plain colour, and on a photo wherever the photo is calmest, so the words land on sky or a wall rather than across a busy pattern; it cannot see faces, so choose `top` or `bottom` when a photo has one mid-frame), `center`, `top` or `bottom`.
 - `background`: the colour of slides with no photo, by default near-black `#111113`.
 
 Latin, Cyrillic, Greek and Vietnamese text draws; emoji cannot, and are left out and named in `warnings`.
