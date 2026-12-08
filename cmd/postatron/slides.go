@@ -28,6 +28,7 @@ func newRenderSlidesCommand(g *globals) *cobra.Command {
 			`{"slides": [{"text": "...", "image_url": "https://..."}, {"text": "...", "image_id": "<upload id>"}], "style": "box"}. ` +
 			"Prints an upload id for each slide, to pass to create-post --media-ids in order.",
 		Example: `  postatron render-slides --slide "5 habits that changed my mornings" --slide "1. Phone stays in the kitchen"
+  postatron render-slides --photos "cosy morning coffee" --slide "5 habits that changed my mornings" --slide "1. Phone stays in the kitchen"
   postatron render-slides --from slides.json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -47,7 +48,7 @@ func newRenderSlidesCommand(g *globals) *cobra.Command {
 					return fmt.Errorf("%s is not a render-slides request: %w", from, err)
 				}
 				// Flags given beside the file win over it.
-				for name, value := range map[string]*string{"size": &body.Size, "style": &body.Style, "position": &body.Position, "background": &body.Background} {
+				for name, value := range map[string]*string{"size": &body.Size, "style": &body.Style, "position": &body.Position, "background": &body.Background, "photos": &body.Photos} {
 					if cmd.Flags().Changed(name) {
 						*value, _ = cmd.Flags().GetString(name)
 					}
@@ -69,6 +70,9 @@ func newRenderSlidesCommand(g *globals) *cobra.Command {
 			fmt.Fprintf(g.out, "%d slides, %d by %d\n", len(out.Slides), out.Width, out.Height)
 			for i, slide := range out.Slides {
 				fmt.Fprintf(g.out, "%2d  %s  %s\n", i+1, slide.ID, slide.URL)
+				if slide.Photo != nil {
+					fmt.Fprintf(g.out, "    photo by %s on Pixabay, %s\n", slide.Photo.Photographer, slide.Photo.URL)
+				}
 			}
 			for _, warning := range out.Warnings {
 				fmt.Fprintf(g.out, "Note: %s\n", warning)
@@ -81,7 +85,8 @@ func newRenderSlidesCommand(g *globals) *cobra.Command {
 	cmd.Flags().StringVar(&from, "from", "", "a JSON file with the whole request, for photos behind the words (- reads standard input)")
 	cmd.Flags().StringVar(&req.Size, "size", "", "portrait (1080x1920, the default), feed (1080x1350) or square")
 	cmd.Flags().StringVar(&req.Style, "style", "", "outline (the default), box or plain")
-	cmd.Flags().StringVar(&req.Position, "position", "", "center (the default), top or bottom")
+	cmd.Flags().StringVar(&req.Position, "position", "", "auto (the default: centred, or on a photo wherever it is calmest), center, top or bottom")
 	cmd.Flags().StringVar(&req.Background, "background", "", "colour of slides with no photo, as #rrggbb")
+	cmd.Flags().StringVar(&req.Photos, "photos", "", "a search for free stock photos (Pixabay) behind every slide, such as \"cosy morning coffee\"")
 	return cmd
 }

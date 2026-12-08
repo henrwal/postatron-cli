@@ -4036,7 +4036,7 @@
       "post": {
         "operationId": "renderSlides",
         "summary": "Draw slides",
-        "description": "Draws the slides of a slideshow, a TikTok photo post or an Instagram carousel, from text: each slide is its words set in large type (Inter ExtraBold), on a photo or a plain colour, sized to fit, and stored as an upload. Pass the returned `media_ids` to `POST /v1/posts` in order. Every slide of a request shares its size, style and position, so the set matches.\n\nWords go as large as they fit, from 92 down to 39 pixels on a 1080 pixel wide slide, and a portrait slide keeps them clear of what TikTok and Reels draw over the picture. Latin, Cyrillic, Greek and Vietnamese text draws; emoji cannot, and are left out and named in `warnings`. A slide with too much text to fit is refused with `422`. Nothing is published, and drawing slides costs no quota.",
+        "description": "Draws the slides of a slideshow, a TikTok photo post or an Instagram carousel, from text: each slide is its words set in large type (Inter ExtraBold), on a photo or a plain colour, sized to fit, and stored as an upload. A photo can be the person's own (`image_url`, `image_id`) or found for them: `photos` searches Pixabay's free stock photos for a matching set, and each slide's `photo` for one of its own. Pass the returned `media_ids` to `POST /v1/posts` in order. Every slide of a request shares its size, style and position, so the set matches.\n\nWords go as large as they fit, from 92 down to 39 pixels on a 1080 pixel wide slide, and a portrait slide keeps them clear of what TikTok and Reels draw over the picture. Latin, Cyrillic, Greek and Vietnamese text draws; emoji cannot, and are left out and named in `warnings`. A slide with too much text to fit is refused with `422`, as is a photo search that finds nothing; `503` means the photo search is busy or not switched on, and the same request can be sent again later or with photos of its own. Nothing is published, and drawing slides costs no quota.",
         "tags": [
           "Media"
         ],
@@ -4077,6 +4077,27 @@
                       {
                         "text": "2. Ten minutes outside before coffee",
                         "image_url": "https://example.com/walk.jpg"
+                      }
+                    ]
+                  }
+                },
+                "stock": {
+                  "summary": "Stock photos found for the slides",
+                  "value": {
+                    "photos": "cosy morning coffee",
+                    "slides": [
+                      {
+                        "text": "5 habits that changed my mornings"
+                      },
+                      {
+                        "text": "1. Phone stays in the kitchen until 8am"
+                      },
+                      {
+                        "text": "2. Ten minutes outside before coffee"
+                      },
+                      {
+                        "text": "Save this for tomorrow",
+                        "background": "#111113"
                       }
                     ]
                   }
@@ -9248,16 +9269,22 @@
           "position": {
             "type": "string",
             "enum": [
+              "auto",
               "center",
               "top",
               "bottom"
             ],
-            "description": "Where the words sit: `center` (the default), `top` or `bottom`."
+            "description": "Where the words sit: `auto` (the default: centred on a plain colour, and on a photo wherever the photo is calmest, so they land on sky or a wall rather than across a face), `center`, `top` or `bottom`."
           },
           "background": {
             "type": "string",
             "pattern": "^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$",
             "description": "The colour of slides with no photo, as `#rrggbb`; by default near-black, `#111113`."
+          },
+          "photos": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "A search for free stock photos, such as `cosy morning coffee`, for every slide with no photo of its own and no `background` of its own. Postatron finds a set on Pixabay, from one photographer where it can so the slides look like one shoot, and repeats a photo only when the search found too few (each at most three times). Up to 10 different searches a request, with each slide's `photo`."
           }
         },
         "required": [
@@ -9276,7 +9303,7 @@
           "image_url": {
             "type": "string",
             "format": "uri",
-            "description": "A public `https` link to a JPEG, PNG, GIF or WebP photo for the background, cropped from its centre to fill the slide. Not with `image_id`."
+            "description": "A public `https` link to a JPEG, PNG, GIF or WebP photo for the background, cropped from its centre to fill the slide. Not with `image_id` or `photo`."
           },
           "image_id": {
             "type": "string",
@@ -9285,7 +9312,12 @@
           "background": {
             "type": "string",
             "pattern": "^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$",
-            "description": "This slide's colour when it has no photo, as `#rrggbb`, in place of the request's `background`."
+            "description": "This slide's colour when it has no photo, as `#rrggbb`, in place of the request's `background`. A slide with its own `background` stays a plain colour even when the request asks for `photos`."
+          },
+          "photo": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "A search for this slide's stock photo alone, on Pixabay, instead of `image_url`, `image_id` or the request's `photos`."
           }
         }
       },
@@ -9347,10 +9379,40 @@
             "type": "string",
             "format": "uri",
             "description": "The slide's image, a JPEG on Postatron's media CDN."
+          },
+          "photo": {
+            "$ref": "#/components/schemas/SlidePhoto"
           }
         },
         "required": [
           "id",
+          "url"
+        ]
+      },
+      "SlidePhoto": {
+        "type": "object",
+        "description": "Where a slide's stock photo came from. Show it with the slides: Pixabay asks that people can see where its photos are from.",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "pixabay"
+            ],
+            "description": "Where the photo was found."
+          },
+          "photographer": {
+            "type": "string",
+            "description": "The name the photographer goes by there."
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "The photo's own page."
+          }
+        },
+        "required": [
+          "source",
+          "photographer",
           "url"
         ]
       }

@@ -106,8 +106,9 @@ const (
 		"Use it when they ask to post somewhere that is not connected yet, and with account_id when an account says reconnect_required or a delivery failed with error_code reconnect."
 	descCreateUpload = "Get a link the person can use to attach a photo or video from their own device. Give them the upload_url, wait for them to say they have uploaded it, check with get_upload, then pass the id to create_post as media_ids. Use this whenever the file is not already on the public internet."
 	descRenderSlides = "Draw slides for a slideshow, a TikTok photo post or an Instagram carousel: each slide is its words in large type on a photo or a plain colour, sized to fit. " +
-		"Write short slides with the person (a hook first, then one point a slide, a line or two each, at most 300 characters), and give a slide a photo with image_url or image_id when they want one. " +
-		"It returns media_ids in order and a url for each slide: show the person the slides, and once they are happy pass media_ids to create_post. " +
+		"Write short slides with the person (a hook first, then one point a slide, a line or two each, at most 300 characters). " +
+		"For photos, use the person's own (image_url, or image_id from attach_file or create_upload) or find free stock photos: photos is a search for the whole slideshow, such as \"cosy morning coffee\", which finds a set that looks like one shoot, and a slide's photo is a search for that slide alone; a slide with its own background stays a plain colour, as suits a closing call to action. " +
+		"It returns media_ids in order and a url for each slide: show the person the slides, saying stock photos are from Pixabay, and once they are happy pass media_ids to create_post. " +
 		"A post takes up to 35 slides on TikTok, 20 on LinkedIn, 10 on Instagram and Facebook, 5 on Pinterest, and 4 on X and Bluesky. Emoji can't be drawn, so put them in the caption. Nothing is posted."
 	descGetUpload  = "Report whether the person has uploaded their file yet. Status is PENDING until they do and READY afterwards. Do not poll in a tight loop: ask them to tell you when they are done."
 	descListEvents = "The account's event log, newest first, as the dashboard's Logs page shows it: each post's outcome on every account (a failure with its error_code), " +
@@ -423,11 +424,12 @@ type CreateUploadInput struct {
 
 // RenderSlidesInput is the render_slides tool input.
 type RenderSlidesInput struct {
-	Slides     []apiv1.SlideInput `json:"slides" jsonschema:"1 to 35 slides, in order. Each has text (up to 300 characters; a line break starts a new line), and may have image_url (a public https photo) or image_id (an upload id) for its background, and background (#rrggbb) for its own colour."`
+	Slides     []apiv1.SlideInput `json:"slides" jsonschema:"1 to 35 slides, in order. Each has text (up to 300 characters; a line break starts a new line), and may have image_url (a public https photo), image_id (an upload id) or photo (a stock photo search for this slide) for its background, and background (#rrggbb) for its own colour, which keeps it plain."`
 	Size       string             `json:"size,omitempty" jsonschema:"portrait (1080 by 1920, TikTok and Reels; the default), feed (1080 by 1350, the Instagram feed) or square (1080 by 1080)."`
 	Style      string             `json:"style,omitempty" jsonschema:"outline (white words edged in black, TikTok's classic look; the default), box (black words on white boxes) or plain (white words with a soft shadow)."`
-	Position   string             `json:"position,omitempty" jsonschema:"Where the words sit: center (the default), top or bottom."`
+	Position   string             `json:"position,omitempty" jsonschema:"Where the words sit: auto (the default: centred, or on a photo wherever it is calmest), center, top or bottom."`
 	Background string             `json:"background,omitempty" jsonschema:"The colour of slides with no photo, as #rrggbb; by default near-black."`
+	Photos     string             `json:"photos,omitempty" jsonschema:"A search for free stock photos (Pixabay) for every slide with no photo or background of its own, such as \"cosy morning coffee\": a matching set, from one photographer where it can. Up to 100 characters."`
 }
 
 // UploadIDInput is the get_upload tool input.
@@ -736,7 +738,7 @@ func New(ops apiv1.Operations) *mcp.Server {
 	mcp.AddTool(server, describe(&mcp.Tool{Name: ToolRenderSlides, Description: descRenderSlides}),
 		func(ctx context.Context, _ *mcp.CallToolRequest, in RenderSlidesInput) (*mcp.CallToolResult, *apiv1.RenderedSlides, error) {
 			out, err := ops.RenderSlides(ctx, apiv1.RenderSlidesRequest{
-				Slides: in.Slides, Size: in.Size, Style: in.Style, Position: in.Position, Background: in.Background,
+				Slides: in.Slides, Size: in.Size, Style: in.Style, Position: in.Position, Background: in.Background, Photos: in.Photos,
 			})
 			if err != nil {
 				return handleError[*apiv1.RenderedSlides](err)

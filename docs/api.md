@@ -1080,23 +1080,34 @@ Every slide of a request shares its size, style and position, so the set matches
 ```
 
 - `slides`: 1 to 35, in order.
-  Each has `text` (up to 300 characters; a line break starts a new line), and may have `image_url` (a public `https` JPEG, PNG, GIF or WebP, at most 25 MB) or `image_id` (a `READY` upload) for its background, cropped from the centre to fill the slide, and `background` (`#rrggbb`) for its own colour.
+  Each has `text` (up to 300 characters; a line break starts a new line), and may have `image_url` (a public `https` JPEG, PNG, GIF or WebP, at most 25 MB), `image_id` (a `READY` upload) or `photo` (a stock photo search for this slide alone) for its background, cropped from the centre to fill the slide, and `background` (`#rrggbb`) for its own colour.
   A slide needs text, a photo, or both.
+- `photos`: a search for free stock photos, such as `cosy morning coffee`, for every slide with no photo of its own and no `background` of its own (so a closing call to action can stay a plain colour).
+  Postatron searches Pixabay for upright photos (any shape for `square`), takes a set from one photographer where it can so the slides look like one shoot, and repeats a photo only when the search found too few, each at most three times.
+  Up to 100 characters, and up to 10 different searches a request with the slides' own `photo`.
+  Each slide with a stock photo carries `photo` in the response (`source`, `photographer`, `url`, the photo's page): show it with the slides, since Pixabay asks that people can see where its photos come from.
 - `size`: `portrait` (1080 by 1920, TikTok and Reels; the default), `feed` (1080 by 1350, the Instagram feed) or `square` (1080 by 1080).
   A portrait slide keeps its words clear of what TikTok and Reels draw over the picture.
 - `style`: `outline` (white words edged in black; the default), `box` (black words on white boxes) or `plain` (white words with a soft shadow, the photo dimmed a little; dark words on a light colour).
-- `position`: `center` (the default), `top` or `bottom`.
+- `position`: `auto` (the default: centred on a plain colour, and on a photo wherever the photo is calmest, so the words land on sky or a wall rather than across a face), `center`, `top` or `bottom`.
 - `background`: the colour of slides with no photo, by default near-black `#111113`.
 
 Latin, Cyrillic, Greek and Vietnamese text draws; emoji cannot, and are left out and named in `warnings`.
-A slide with too much text to fit is refused with `422`, and so is a photo that cannot be read (an iPhone's HEIC needs converting to JPEG).
+A slide with too much text to fit is refused with `422`, and so is a photo that cannot be read (an iPhone's HEIC needs converting to JPEG) or a photo search that finds nothing.
+`503` means the photo search is busy or not switched on; send the request again later, or with photos of its own.
 
 Response `201 Created`:
 
 ```json
 {
   "media_ids": ["u_...", "u_...", "u_..."],
-  "slides": [{ "id": "u_...", "url": "https://d3rqkc4kz5xcpv.cloudfront.net/uploads/.../slide-01.jpg" }],
+  "slides": [
+    {
+      "id": "u_...",
+      "url": "https://d3rqkc4kz5xcpv.cloudfront.net/uploads/.../slide-01.jpg",
+      "photo": { "source": "pixabay", "photographer": "jill111", "url": "https://pixabay.com/photos/coffee-cup-...-1234567/" }
+    }
+  ],
   "width": 1080,
   "height": 1920,
   "hint": "Show the person the slides (each url) and post them only once they are happy: pass media_ids to create_post in this order. They work as media ids for 24 hours."

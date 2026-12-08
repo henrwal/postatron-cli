@@ -17,6 +17,9 @@ const (
 	// SlideStylePlain is type with a soft shadow, the photo dimmed a little.
 	SlideStylePlain = "plain"
 
+	// SlidePositionAuto, the default, centres the words on a plain colour
+	// and on a photo puts them wherever the photo is calmest.
+	SlidePositionAuto   = "auto"
 	SlidePositionCenter = "center"
 	SlidePositionTop    = "top"
 	SlidePositionBottom = "bottom"
@@ -26,6 +29,14 @@ const (
 	MaxSlides = 35
 	// MaxSlideTextRunes is the most text one slide takes, in characters.
 	MaxSlideTextRunes = 300
+	// MaxPhotoSearchRunes is the longest photo search, in characters.
+	MaxPhotoSearchRunes = 100
+	// MaxPhotoSearches is the most different photo searches one request
+	// makes: Photos and every slide's Photo together.
+	MaxPhotoSearches = 10
+
+	// SlidePhotoSourcePixabay marks a photo found on Pixabay.
+	SlidePhotoSourcePixabay = "pixabay"
 )
 
 // RenderSlidesRequest is the body of POST /v1/slides: the slides of a
@@ -37,11 +48,18 @@ type RenderSlidesRequest struct {
 	Size string `json:"size,omitempty"`
 	// Style is outline (the default), box or plain.
 	Style string `json:"style,omitempty"`
-	// Position is where the words sit: center (the default), top or bottom.
+	// Position is where the words sit: auto (the default: centred, or on a
+	// photo wherever it is calmest), center, top or bottom.
 	Position string `json:"position,omitempty"`
 	// Background is the colour of slides with no photo, as #rrggbb; by
 	// default near-black.
 	Background string `json:"background,omitempty"`
+	// Photos is a search for free stock photos, such as "cosy morning
+	// coffee", for every slide with no photo of its own and no Background
+	// of its own. Postatron finds a set on Pixabay, from one photographer
+	// where it can so the slides look like one shoot, and never repeats a
+	// photo while it has others.
+	Photos string `json:"photos,omitempty"`
 }
 
 // SlideInput is one slide: words, a photo behind them, or both.
@@ -56,7 +74,12 @@ type SlideInput struct {
 	// chat) for the background photo, instead of ImageURL.
 	ImageID string `json:"image_id,omitempty"`
 	// Background is this slide's colour when it has no photo, as #rrggbb.
+	// A slide with its own Background stays a plain colour even when the
+	// request asks for Photos.
 	Background string `json:"background,omitempty"`
+	// Photo is a search for this slide's stock photo alone, instead of
+	// ImageURL, ImageID or the request's Photos.
+	Photo string `json:"photo,omitempty"`
 }
 
 // RenderedSlides is what POST /v1/slides returns.
@@ -81,5 +104,17 @@ type RenderedSlide struct {
 	// ID is the slide's upload id.
 	ID string `json:"id"`
 	// URL is the slide's image, a JPEG.
+	URL string `json:"url"`
+	// Photo credits the stock photo behind the slide, when it has one.
+	Photo *SlidePhoto `json:"photo,omitempty"`
+}
+
+// SlidePhoto is where a slide's stock photo came from.
+type SlidePhoto struct {
+	// Source is where it was found: pixabay.
+	Source string `json:"source"`
+	// Photographer is the name the photographer goes by there.
+	Photographer string `json:"photographer"`
+	// URL is the photo's own page.
 	URL string `json:"url"`
 }

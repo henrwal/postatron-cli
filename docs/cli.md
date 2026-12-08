@@ -401,12 +401,13 @@ Once `get-upload` reports `READY`, pass the id to `create-post --media-ids`.
 
 ```bash
 postatron render-slides --slide "5 habits that changed my mornings" --slide "1. Phone stays in the kitchen" --style box
+postatron render-slides --photos "cosy morning coffee" --slide "5 habits that changed my mornings" --slide "1. Phone stays in the kitchen"
 postatron render-slides --from slides.json
 ```
 
 Draws a slideshow from text, for a TikTok photo post or a carousel, and prints each slide's link and the ids for `create-post --media-ids`, in order.
-Each `--slide` is one slide's words on a plain colour; for photos behind the words, `--from` takes a JSON file (or `-` for standard input) holding the whole `POST /v1/slides` request.
-`--size`, `--style`, `--position` and `--background` work with either, and win over the file.
+Each `--slide` is one slide's words, on a plain colour or, with `--photos`, on free stock photos found for that search on Pixabay; for your own photos behind the words, `--from` takes a JSON file (or `-` for standard input) holding the whole `POST /v1/slides` request.
+`--size`, `--style`, `--position`, `--background` and `--photos` work with either, and win over the file.
 
 ### webhooks
 
