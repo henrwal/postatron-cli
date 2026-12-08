@@ -35,8 +35,8 @@ There are two ways to connect, with the same tools:
 | `update_queue` | `PATCH /v1/queues/{id}` | `queue` (required, name or id), `name`, `profile`, `timezone`, `slots`, `active`, `move_posts` |
 | `delete_queue` | `DELETE /v1/queues/{id}` | `queue` (required, name or id) |
 | `list_automations` | `GET /v1/automations` | none |
-| `create_automation` | `POST /v1/automations` | `account_id`, `keywords`, `reply` (all required), `paused` |
-| `update_automation` | `PATCH /v1/automations/{id}` | `automation_id` (required), `keywords`, `reply`, `enabled` |
+| `create_automation` | `POST /v1/automations` | `account_id`, `keywords`, `reply` (all required), `exclude_words`, `skip_profanity`, `paused` |
+| `update_automation` | `PATCH /v1/automations/{id}` | `automation_id` (required), `keywords`, `reply`, `exclude_words`, `skip_profanity`, `enabled` |
 | `delete_automation` | `DELETE /v1/automations/{id}` | `automation_id` (required) |
 | `list_inbox_posts` | `GET /v1/inbox/posts` | `account_id`, `platform`, `range` |
 | `list_comments` | `GET /v1/inbox/comments` | `account_id`, `post_id` (both required) |
@@ -85,6 +85,7 @@ Only Pinterest business accounts can be connected; a free one will do.
 X is never read, because X bills every read; `accounts` in the answer says which accounts could not be read, and why.
 `reply_to_comment` answers in public and `send_message` in a direct message, as the account, at once.
 `create_automation` makes a comment-to-DM automation on an Instagram account or Facebook Page: anyone who comments one of its keywords is sent its reply by private message, once per comment, from then on.
+It skips comments with swearing or slurs unless `skip_profanity` is `false`, and any comment containing one of its `exclude_words`.
 All three reach real people, so the tool descriptions tell the agent to show the person the exact words and get their yes first, and they are marked destructive, so Claude asks before running them.
 Instagram and Facebook let a business answer a direct message only within 24 hours of the person's last one.
 

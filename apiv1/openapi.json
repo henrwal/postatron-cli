@@ -2666,6 +2666,10 @@
                         "price",
                         "link"
                       ],
+                      "exclude_words": [
+                        "scam"
+                      ],
+                      "skip_profanity": true,
                       "reply": "Thanks for asking! Here is the link: https://example.com/shop",
                       "enabled": true,
                       "matched": 42,
@@ -2763,6 +2767,10 @@
                     "price",
                     "link"
                   ],
+                  "exclude_words": [
+                    "scam"
+                  ],
+                  "skip_profanity": true,
                   "reply": "Thanks for asking! Here is the link: https://example.com/shop",
                   "enabled": true,
                   "matched": 42,
@@ -2877,6 +2885,10 @@
                     "price",
                     "link"
                   ],
+                  "exclude_words": [
+                    "scam"
+                  ],
+                  "skip_profanity": true,
                   "reply": "Thanks for asking! Here is the link: https://example.com/shop",
                   "enabled": false,
                   "matched": 42,
@@ -7342,6 +7354,17 @@
             },
             "description": "Matched anywhere in a comment, ignoring case."
           },
+          "exclude_words": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A comment containing any of these gets no DM, even with a keyword in it. Matched like keywords: anywhere in the comment, ignoring case."
+          },
+          "skip_profanity": {
+            "type": "boolean",
+            "description": "Whether comments with swearing or slurs are skipped too. Matched by whole word, so `class` or `cocktail` is still answered; mild words such as `damn` are not skipped."
+          },
           "reply": {
             "type": "string",
             "description": "The private message sent to whoever comments a keyword."
@@ -7378,6 +7401,8 @@
           "account_id",
           "platform",
           "keywords",
+          "exclude_words",
+          "skip_profanity",
           "reply",
           "enabled",
           "matched",
@@ -7430,6 +7455,21 @@
             "minLength": 1,
             "maxLength": 900
           },
+          "exclude_words": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "description": "Up to 50 words or phrases, each up to 80 characters. A comment containing any of them gets no DM, even with a keyword in it.",
+            "maxItems": 50
+          },
+          "skip_profanity": {
+            "type": "boolean",
+            "description": "Skip comments with swearing or slurs. Defaults to `true`.",
+            "default": true
+          },
           "paused": {
             "type": "boolean",
             "description": "Create it switched off."
@@ -7461,6 +7501,20 @@
             "description": "A new DM, up to 900 characters.",
             "minLength": 1,
             "maxLength": 900
+          },
+          "exclude_words": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "description": "Replaces every excluded word: up to 50, each up to 80 characters. `[]` removes them all.",
+            "maxItems": 50
+          },
+          "skip_profanity": {
+            "type": "boolean",
+            "description": "`true` skips comments with swearing or slurs; `false` answers them too."
           },
           "enabled": {
             "type": "boolean",

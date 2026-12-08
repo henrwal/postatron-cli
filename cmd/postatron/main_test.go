@@ -799,6 +799,21 @@ func TestAutomationCommands(t *testing.T) {
 	require.Error(t, err)
 	assert.Len(t, ops.automationEdits, 2)
 
+	_, err = run(t, ops, "create-automation", "--account-id", "ig1", "--keywords", "PRICE", "--reply", "Hi", "--exclude-words", "scam,refund", "--allow-profanity")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"scam", "refund"}, ops.automations[1].ExcludeWords)
+	require.NotNil(t, ops.automations[1].SkipProfanity)
+	assert.False(t, *ops.automations[1].SkipProfanity, "--allow-profanity answers swearing too")
+
+	_, err = run(t, ops, "update-automation", "fn1", "--exclude-words", "", "--skip-profanity")
+	require.NoError(t, err)
+	edit := ops.automationEdits[2]
+	require.NotNil(t, edit.ExcludeWords, "an empty --exclude-words removes them all")
+	assert.Empty(t, *edit.ExcludeWords)
+	require.NotNil(t, edit.SkipProfanity)
+	assert.True(t, *edit.SkipProfanity)
+	assert.Nil(t, edit.Reply)
+
 	out, err = run(t, ops, "delete-automation", "fn1")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"fn1"}, ops.automationDrops)

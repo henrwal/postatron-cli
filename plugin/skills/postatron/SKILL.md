@@ -126,11 +126,13 @@ Instagram and Facebook let a business answer a direct message only within 24 hou
 ## DM automations
 
 A comment-to-DM automation watches an Instagram account or Facebook Page: anyone who comments one of its keywords on the account's posts is sent its reply by private message, once per comment, for comments made from then on.
-`list_automations` shows each one with its keywords, reply, whether it is on, how many comments matched and how many DMs went out, and `limit`, how many the plan includes (switched-off ones counted).
+`list_automations` shows each one with its keywords, what it skips, reply, whether it is on, how many comments matched and how many DMs went out, and `limit`, how many the plan includes (switched-off ones counted).
 **`create_automation` sends real messages to real people, possibly many of them: show the person the account, the keywords and the exact reply, and get their yes before creating it.**
 Keywords (1 to 10, each up to 80 characters) are matched anywhere in a comment, ignoring case, so a short or common word such as "hi" will match far more than they expect; say so.
 The reply is up to 900 characters, in the person's own words.
-`update_automation` changes the keywords or reply, or switches it off and on with `enabled`; confirm a new reply's words first.
+A comment containing any of `exclude_words` gets no DM even with a keyword in it; use it when the person names words they never want rewarded ("not if they say scam").
+`skip_profanity` (on unless set to `false`) also skips swearing and slurs; mention it when creating one, since abusive comments with the keyword will go unanswered.
+`update_automation` changes the keywords, reply or exclusions, or switches it off and on with `enabled`; confirm a new reply's words first.
 `delete_automation` stops it at once; DMs it already sent stay sent.
 
 ## Pinterest boards

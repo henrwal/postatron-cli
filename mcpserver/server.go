@@ -126,11 +126,12 @@ const (
 		"Use it to confirm what a redirect said, since anyone can type a query string."
 
 	descListAutomations = "List comment-to-DM automations: when someone comments a keyword on a post of an Instagram account or Facebook Page, Postatron sends them the reply by private message, once per comment. " +
-		"Each shows its keywords, reply, whether it is on, how many comments matched and how many DMs went out, and limit is how many the plan includes."
+		"Each shows its keywords, what it skips (exclude_words, skip_profanity), reply, whether it is on, how many comments matched and how many DMs went out, and limit is how many the plan includes."
 	descCreateAutomation = "Create a comment-to-DM automation on an Instagram account or Facebook Page: anyone who comments one of the keywords on its posts is sent the reply by private message, once per comment, " +
 		"for comments made from now on. It sends real messages to real people, so show the person the keywords and the exact reply and get their yes first. " +
+		"A comment containing any of exclude_words, or swearing or a slur while skip_profanity is on (the default), gets no DM even with a keyword in it. " +
 		"The plan caps how many an account has, paused ones counted; list_automations gives the limit."
-	descUpdateAutomation = "Change an automation's keywords or reply, or switch it on or off (enabled). Anything left out keeps its value. A changed reply goes to people who comment from now on, so confirm the new words with the person."
+	descUpdateAutomation = "Change an automation's keywords, reply or what it skips (exclude_words, skip_profanity), or switch it on or off (enabled). Anything left out keeps its value. A changed reply goes to people who comment from now on, so confirm the new words with the person."
 	descDeleteAutomation = "Delete an automation. It stops answering comments at once; DMs it already sent stay sent."
 
 	descListInboxPosts = "List recent posts on the connected accounts with their comment counts, read live from the platforms: the way into list_comments. " +
@@ -265,18 +266,22 @@ type ConnectSessionIDInput struct {
 
 // CreateAutomationInput is the create_automation tool input.
 type CreateAutomationInput struct {
-	AccountID string   `json:"account_id" jsonschema:"The Instagram account or Facebook Page to watch, from list_accounts."`
-	Keywords  []string `json:"keywords" jsonschema:"1 to 10 keywords, each up to 80 characters, matched anywhere in a comment, ignoring case, e.g. [\"PRICE\", \"link\"]."`
-	Reply     string   `json:"reply" jsonschema:"The private message to send, up to 900 characters, in the person's own words."`
-	Paused    bool     `json:"paused,omitempty" jsonschema:"true creates it switched off."`
+	AccountID     string   `json:"account_id" jsonschema:"The Instagram account or Facebook Page to watch, from list_accounts."`
+	Keywords      []string `json:"keywords" jsonschema:"1 to 10 keywords, each up to 80 characters, matched anywhere in a comment, ignoring case, e.g. [\"PRICE\", \"link\"]."`
+	Reply         string   `json:"reply" jsonschema:"The private message to send, up to 900 characters, in the person's own words."`
+	ExcludeWords  []string `json:"exclude_words,omitempty" jsonschema:"Optional: up to 50 words or phrases, each up to 80 characters. A comment containing any of them gets no DM even with a keyword in it, matched like keywords, e.g. [\"scam\", \"refund\"]."`
+	SkipProfanity *bool    `json:"skip_profanity,omitempty" jsonschema:"Skip comments with swearing or slurs, matched by whole word so \"class\" is still answered. Defaults to true; false answers them too."`
+	Paused        bool     `json:"paused,omitempty" jsonschema:"true creates it switched off."`
 }
 
 // UpdateAutomationInput is the update_automation tool input.
 type UpdateAutomationInput struct {
-	AutomationID string   `json:"automation_id" jsonschema:"The automation's id from list_automations."`
-	Keywords     []string `json:"keywords,omitempty" jsonschema:"Replaces the keywords: 1 to 10, each up to 80 characters."`
-	Reply        *string  `json:"reply,omitempty" jsonschema:"Replaces the private message, up to 900 characters."`
-	Enabled      *bool    `json:"enabled,omitempty" jsonschema:"false switches it off, true on."`
+	AutomationID  string    `json:"automation_id" jsonschema:"The automation's id from list_automations."`
+	Keywords      []string  `json:"keywords,omitempty" jsonschema:"Replaces the keywords: 1 to 10, each up to 80 characters."`
+	Reply         *string   `json:"reply,omitempty" jsonschema:"Replaces the private message, up to 900 characters."`
+	ExcludeWords  *[]string `json:"exclude_words,omitempty" jsonschema:"Replaces the excluded words: up to 50, each up to 80 characters; [] removes them all."`
+	SkipProfanity *bool     `json:"skip_profanity,omitempty" jsonschema:"true skips comments with swearing or slurs, false answers them too."`
+	Enabled       *bool     `json:"enabled,omitempty" jsonschema:"false switches it off, true on."`
 }
 
 // AutomationIDInput is the delete_automation tool input.
@@ -776,6 +781,7 @@ func addAutomationTools(server *mcp.Server, ops apiv1.Operations) {
 			}
 			out, err := ops.CreateAutomation(ctx, apiv1.CreateAutomationRequest{
 				AccountID: accountID, Keywords: in.Keywords, Reply: in.Reply, Paused: in.Paused,
+				ExcludeWords: in.ExcludeWords, SkipProfanity: in.SkipProfanity,
 			})
 			if err != nil {
 				return handleError[*apiv1.Automation](err)
@@ -789,7 +795,10 @@ func addAutomationTools(server *mcp.Server, ops apiv1.Operations) {
 			if err != nil {
 				return nil, nil, err
 			}
-			out, err := ops.UpdateAutomation(ctx, id, apiv1.UpdateAutomationRequest{Keywords: in.Keywords, Reply: in.Reply, Enabled: in.Enabled})
+			out, err := ops.UpdateAutomation(ctx, id, apiv1.UpdateAutomationRequest{
+				Keywords: in.Keywords, Reply: in.Reply, Enabled: in.Enabled,
+				ExcludeWords: in.ExcludeWords, SkipProfanity: in.SkipProfanity,
+			})
 			if err != nil {
 				return handleError[*apiv1.Automation](err)
 			}
@@ -1027,6 +1036,9 @@ func required(name, value string) (string, error) {
 func withKeywords(automation *apiv1.Automation) *apiv1.Automation {
 	if automation != nil && automation.Keywords == nil {
 		automation.Keywords = []string{}
+	}
+	if automation != nil && automation.ExcludeWords == nil {
+		automation.ExcludeWords = []string{}
 	}
 	return automation
 }

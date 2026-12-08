@@ -770,6 +770,8 @@ A comment-to-DM automation watches an Instagram account or a Facebook Page: when
       "account_id": "1784140000000",
       "platform": "instagram",
       "keywords": ["PRICE", "link"],
+      "exclude_words": ["scam"],
+      "skip_profanity": true,
       "reply": "Here's the link: https://example.com/shop",
       "enabled": true,
       "matched": 42,
@@ -789,12 +791,14 @@ The gap is the platform refusing a send (a comment more than 7 days old, one alr
 ### POST /v1/automations
 
 ```json
-{ "account_id": "1784140000000", "keywords": ["PRICE", "link"], "reply": "Here's the link: https://example.com/shop", "paused": false }
+{ "account_id": "1784140000000", "keywords": ["PRICE", "link"], "reply": "Here's the link: https://example.com/shop", "exclude_words": ["scam", "refund"], "paused": false }
 ```
 
 Answers `201` with the automation.
 It sends real messages to real people, so an agent should show the person the keywords and the exact reply before creating one.
 Keywords (1 to 10, each up to 80 characters) are matched anywhere in a comment, ignoring case; the reply is up to 900 characters.
+A comment that also contains one of `exclude_words` (up to 50, matched the same way) gets no DM, and neither does one with swearing or a slur while `skip_profanity` is on, which it is unless the request says `false`, as on the dashboard.
+Swearing is matched by whole word, through the usual disguises (`f*ck`, `sh1t`), so "class" or "cocktail" is still answered, and mild words such as "damn" are not skipped.
 It answers only comments made after it was created, within a few minutes (at once where the platform tells Postatron about new comments), and the platform refuses a private reply to a comment more than 7 days old.
 Only Instagram accounts and Facebook Pages take automations, since theirs are the private replies that allow it.
 Past the plan's number, the answer is `402 quota_exceeded` with `details.resource` `automations`.
@@ -805,7 +809,7 @@ Past the plan's number, the answer is `402 quota_exceeded` with `details.resourc
 { "reply": "New link: https://example.com/sale", "enabled": true }
 ```
 
-Changes `keywords`, `reply` or `enabled`; what is left out keeps its value.
+Changes `keywords`, `reply`, `exclude_words`, `skip_profanity` or `enabled`; what is left out keeps its value, and `"exclude_words": []` removes every excluded word.
 A changed reply goes to people who comment from then on.
 A switched-off automation still counts towards the plan's number, so switching one on again never needs room.
 

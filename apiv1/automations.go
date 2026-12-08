@@ -16,6 +16,12 @@ type Automation struct {
 	Platform  string `json:"platform"`
 	// Keywords are matched anywhere in a comment, ignoring case.
 	Keywords []string `json:"keywords"`
+	// ExcludeWords stop a reply: a comment containing any of them gets no DM
+	// even with a keyword in it. Matched like keywords.
+	ExcludeWords []string `json:"exclude_words"`
+	// SkipProfanity also skips comments with swearing or slurs, matched by
+	// whole word, so "class" or "cocktail" is still answered.
+	SkipProfanity bool `json:"skip_profanity"`
 	// Reply is the private message sent to whoever commented a keyword.
 	Reply   string `json:"reply"`
 	Enabled bool   `json:"enabled"`
@@ -45,6 +51,12 @@ type CreateAutomationRequest struct {
 	Keywords []string `json:"keywords"`
 	// Reply: the DM, up to 900 characters.
 	Reply string `json:"reply"`
+	// ExcludeWords: up to 50, each up to 80 characters; a comment containing
+	// any of them gets no DM.
+	ExcludeWords []string `json:"exclude_words,omitempty"`
+	// SkipProfanity skips comments with swearing or slurs. Left out, it is
+	// true, as the dashboard's default.
+	SkipProfanity *bool `json:"skip_profanity,omitempty"`
 	// Paused creates it switched off.
 	Paused bool `json:"paused,omitempty"`
 }
@@ -54,6 +66,9 @@ type CreateAutomationRequest struct {
 type UpdateAutomationRequest struct {
 	Keywords []string `json:"keywords,omitempty"`
 	Reply    *string  `json:"reply,omitempty"`
+	// ExcludeWords replaces the excluded words; an empty list removes them.
+	ExcludeWords  *[]string `json:"exclude_words,omitempty"`
+	SkipProfanity *bool     `json:"skip_profanity,omitempty"`
 	// Enabled switches it on or off.
 	Enabled *bool `json:"enabled,omitempty"`
 }

@@ -276,6 +276,7 @@ It sends real messages to real people.
 postatron list-automations
 postatron create-automation --account-id 1784140000000 --keywords PRICE,link --reply "Here's the link: https://example.com/shop"
 postatron update-automation fn_8k2m9xw4 --reply "New link: https://example.com/sale"
+postatron update-automation fn_8k2m9xw4 --exclude-words scam,refund
 postatron update-automation fn_8k2m9xw4 --disable
 postatron delete-automation fn_8k2m9xw4
 ```
@@ -287,7 +288,8 @@ fn_8k2m9xw4  1784140000000  instagram  PRICE, link  on     42       39
 ```
 
 Keywords (1 to 10, each up to 80 characters) are matched anywhere in a comment, ignoring case, and the reply is up to 900 characters.
-`create-automation --paused` creates one switched off; `update-automation` takes `--keywords`, `--reply`, `--enable` and `--disable`, and keeps what is left out.
+A comment containing any of `--exclude-words`, or with swearing or a slur, gets no DM even with a keyword in it; `create-automation --allow-profanity` answers swearing too.
+`create-automation --paused` creates one switched off; `update-automation` takes `--keywords`, `--reply`, `--exclude-words` (`""` removes them all), `--skip-profanity` (or `=false`), `--enable` and `--disable`, and keeps what is left out.
 The plan caps how many an account has, switched-off ones counted; `list-automations` gives the limit.
 
 ### list-inbox-posts, list-comments, reply-to-comment
