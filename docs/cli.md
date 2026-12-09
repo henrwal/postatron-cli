@@ -402,6 +402,7 @@ Once `get-upload` reports `READY`, pass the id to `create-post --media-ids`.
 ```bash
 postatron render-slides --slide "5 habits that changed my mornings" --slide "1. Phone stays in the kitchen" --style box
 postatron render-slides --photos "cosy morning coffee" --slide "5 habits that changed my mornings" --slide "1. Phone stays in the kitchen"
+postatron render-slides --brand-text etuda.app --brand-logo-url https://example.com/logo.png --slide "Track your practice"
 postatron render-slides --from slides.json
 ```
 

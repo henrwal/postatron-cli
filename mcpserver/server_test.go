@@ -458,12 +458,14 @@ func TestRenderSlidesTool(t *testing.T) {
 	res, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "render_slides", Arguments: map[string]any{
 		"style":  "box",
 		"slides": []any{map[string]any{"text": "5 habits"}, map[string]any{"text": "On a photo", "image_id": "u1"}},
+		"brand":  map[string]any{"text": "etuda.app", "logo_url": "https://example.com/logo.png"},
 	}})
 	require.NoError(t, err)
 	require.False(t, res.IsError)
 	require.Len(t, ops.slides, 1)
 	assert.Equal(t, "box", ops.slides[0].Style)
 	assert.Equal(t, []apiv1.SlideInput{{Text: "5 habits"}, {Text: "On a photo", ImageID: "u1"}}, ops.slides[0].Slides)
+	assert.Equal(t, &apiv1.SlideBrand{Text: "etuda.app", LogoURL: "https://example.com/logo.png"}, ops.slides[0].Brand)
 	assert.Contains(t, res.Content[0].(*mcp.TextContent).Text, `"media_ids":["s1"]`)
 }
 

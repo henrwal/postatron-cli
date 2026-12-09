@@ -615,6 +615,18 @@ func TestRenderSlides(t *testing.T) {
 	assert.Equal(t, "feed", got.Size)
 	assert.Equal(t, "https://example.com/a.jpg", got.Slides[0].ImageURL)
 
+	assert.Nil(t, got.Brand, "no brand unless asked for")
+
+	brandFile := filepath.Join(t.TempDir(), "brand.json")
+	require.NoError(t, os.WriteFile(brandFile, []byte(`{"brand": {"text": "etuda.com", "logo_id": "u9"}, "slides": [{"text": "Track it"}]}`), 0o600))
+	_, err = run(t, ops, "render-slides", "--from", brandFile, "--brand-text", "etuda.app")
+	require.NoError(t, err)
+	assert.Equal(t, &apiv1.SlideBrand{Text: "etuda.app", LogoID: "u9"}, ops.slides[2].Brand, "a brand flag wins over the file's and keeps the rest")
+
+	_, err = run(t, ops, "render-slides", "--slide", "Track it", "--brand-logo-url", "https://example.com/logo.png")
+	require.NoError(t, err)
+	assert.Equal(t, &apiv1.SlideBrand{LogoURL: "https://example.com/logo.png"}, ops.slides[3].Brand)
+
 	_, err = run(t, ops, "render-slides")
 	assert.Error(t, err)
 }

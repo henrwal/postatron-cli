@@ -48,7 +48,7 @@ There are two ways to connect, with the same tools:
 | `get_analytics` | `GET /v1/analytics` | `range`, `platform`, `account_id`, `profile`, `source` |
 | `create_upload` | `POST /v1/media/uploads` | `purpose` |
 | `get_upload` | `GET /v1/media/uploads/{id}` | `upload_id` |
-| `render_slides` | `POST /v1/slides` | `slides` (required), `size`, `style`, `position`, `background`, `photos` |
+| `render_slides` | `POST /v1/slides` | `slides` (required), `size`, `style`, `position`, `background`, `photos`, `brand` |
 
 The forty-one tools, their arguments, descriptions and hints are the same on both servers.
 The per-platform options (`x`, `instagram`, `tiktok`, `youtube`, `pinterest`) take the fields `docs/api.md` lists under Platform options; for example `{"instagram": {"image_shape": "square"}}` sends a feed image or carousel to Instagram cropped square from the centre.

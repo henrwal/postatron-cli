@@ -34,6 +34,9 @@ const (
 	// MaxPhotoSearches is the most different photo searches one request
 	// makes: Photos and every slide's Photo together.
 	MaxPhotoSearches = 10
+	// MaxSlideBrandRunes is the longest brand line, in characters: room
+	// for a web address or a handle.
+	MaxSlideBrandRunes = 40
 
 	// SlidePhotoSourcePixabay marks a photo found on Pixabay.
 	SlidePhotoSourcePixabay = "pixabay"
@@ -60,6 +63,24 @@ type RenderSlidesRequest struct {
 	// where it can so the slides look like one shoot, and never repeats a
 	// photo while it has others.
 	Photos string `json:"photos,omitempty"`
+	// Brand is a maker's mark drawn small at the foot of every slide, below
+	// the words: a logo, a short line such as a web address, or both.
+	Brand *SlideBrand `json:"brand,omitempty"`
+}
+
+// SlideBrand is a logo and a line drawn side by side, centred at the foot
+// of every slide. Give a logo, a line, or both.
+type SlideBrand struct {
+	// Text is a short line, such as a web address or a handle, up to
+	// MaxSlideBrandRunes characters.
+	Text string `json:"text,omitempty"`
+	// LogoURL is a public https link to the logo. A PNG with a transparent
+	// background is drawn as it is; an opaque one, such as an app icon,
+	// gets rounded corners.
+	LogoURL string `json:"logo_url,omitempty"`
+	// LogoID is an upload id (create_upload, or a file attached in the
+	// chat) for the logo, instead of LogoURL.
+	LogoID string `json:"logo_id,omitempty"`
 }
 
 // SlideInput is one slide: words, a photo behind them, or both.

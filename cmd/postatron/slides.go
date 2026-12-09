@@ -19,6 +19,7 @@ func newRenderSlidesCommand(g *globals) *cobra.Command {
 		texts []string
 		from  string
 		req   apiv1.RenderSlidesRequest
+		brand apiv1.SlideBrand
 	)
 	cmd := &cobra.Command{
 		Use:   "render-slides",
@@ -29,6 +30,7 @@ func newRenderSlidesCommand(g *globals) *cobra.Command {
 			"Prints an upload id for each slide, to pass to create-post --media-ids in order.",
 		Example: `  postatron render-slides --slide "5 habits that changed my mornings" --slide "1. Phone stays in the kitchen"
   postatron render-slides --photos "cosy morning coffee" --slide "5 habits that changed my mornings" --slide "1. Phone stays in the kitchen"
+  postatron render-slides --brand-text etuda.app --brand-logo-url https://example.com/logo.png --slide "Track your practice"
   postatron render-slides --from slides.json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -52,6 +54,22 @@ func newRenderSlidesCommand(g *globals) *cobra.Command {
 					if cmd.Flags().Changed(name) {
 						*value, _ = cmd.Flags().GetString(name)
 					}
+				}
+			}
+			// Brand flags fill in, or win over, the file's brand.
+			flags := cmd.Flags()
+			if flags.Changed("brand-text") || flags.Changed("brand-logo-url") || flags.Changed("brand-logo-id") {
+				if body.Brand == nil {
+					body.Brand = &apiv1.SlideBrand{}
+				}
+				if flags.Changed("brand-text") {
+					body.Brand.Text = brand.Text
+				}
+				if flags.Changed("brand-logo-url") {
+					body.Brand.LogoURL = brand.LogoURL
+				}
+				if flags.Changed("brand-logo-id") {
+					body.Brand.LogoID = brand.LogoID
 				}
 			}
 			for _, text := range texts {
@@ -88,5 +106,8 @@ func newRenderSlidesCommand(g *globals) *cobra.Command {
 	cmd.Flags().StringVar(&req.Position, "position", "", "auto (the default: centred, or on a photo wherever it is calmest), center, top or bottom")
 	cmd.Flags().StringVar(&req.Background, "background", "", "colour of slides with no photo, as #rrggbb")
 	cmd.Flags().StringVar(&req.Photos, "photos", "", "a search for free stock photos (Pixabay) behind every slide, such as \"cosy morning coffee\"")
+	cmd.Flags().StringVar(&brand.Text, "brand-text", "", "a short line, such as your web address, small at the foot of every slide")
+	cmd.Flags().StringVar(&brand.LogoURL, "brand-logo-url", "", "a public https link to a logo, small at the foot of every slide")
+	cmd.Flags().StringVar(&brand.LogoID, "brand-logo-id", "", "an upload id for a logo, instead of --brand-logo-url")
 	return cmd
 }

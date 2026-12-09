@@ -108,6 +108,7 @@ const (
 	descRenderSlides = "Draw slides for a slideshow, a TikTok photo post or an Instagram carousel: each slide is its words in large type on a photo or a plain colour, sized to fit. " +
 		"Write short slides with the person (a hook first, then one point a slide, a line or two each, at most 300 characters). " +
 		"For photos, use the person's own (image_url, or image_id from attach_file or create_upload) or find free stock photos: photos is a search for the whole slideshow, such as \"cosy morning coffee\", which finds a set that looks like one shoot, and a slide's photo is a search for that slide alone; a slide with its own background stays a plain colour, as suits a closing call to action. " +
+		"brand puts a logo (logo_url, or logo_id from attach_file or create_upload), a short line such as the web address, or both, small at the foot of every slide below the words; use it when the person wants their logo or address on the slides. " +
 		"It returns media_ids in order and a url for each slide: show the person the slides, saying stock photos are from Pixabay, and once they are happy pass media_ids to create_post. " +
 		"A post takes up to 35 slides on TikTok, 20 on LinkedIn, 10 on Instagram and Facebook, 5 on Pinterest, and 4 on X and Bluesky. Emoji can't be drawn, so put them in the caption. Nothing is posted."
 	descGetUpload  = "Report whether the person has uploaded their file yet. Status is PENDING until they do and READY afterwards. Do not poll in a tight loop: ask them to tell you when they are done."
@@ -430,6 +431,7 @@ type RenderSlidesInput struct {
 	Position   string             `json:"position,omitempty" jsonschema:"Where the words sit: auto (the default: centred, or on a photo wherever it is calmest), center, top or bottom."`
 	Background string             `json:"background,omitempty" jsonschema:"The colour of slides with no photo, as #rrggbb; by default near-black."`
 	Photos     string             `json:"photos,omitempty" jsonschema:"A search for free stock photos (Pixabay) for every slide with no photo or background of its own, such as \"cosy morning coffee\": a matching set, from one photographer where it can. Up to 100 characters."`
+	Brand      *apiv1.SlideBrand  `json:"brand,omitempty" jsonschema:"A logo and a short line, such as the web address, drawn small at the foot of every slide below the words: text (up to 40 characters), logo_url (a public https image) or logo_id (an upload id). Give a logo, a line, or both. An opaque logo such as an app icon gets rounded corners; a PNG with a transparent background is drawn as it is."`
 }
 
 // UploadIDInput is the get_upload tool input.
@@ -738,7 +740,7 @@ func New(ops apiv1.Operations) *mcp.Server {
 	mcp.AddTool(server, describe(&mcp.Tool{Name: ToolRenderSlides, Description: descRenderSlides}),
 		func(ctx context.Context, _ *mcp.CallToolRequest, in RenderSlidesInput) (*mcp.CallToolResult, *apiv1.RenderedSlides, error) {
 			out, err := ops.RenderSlides(ctx, apiv1.RenderSlidesRequest{
-				Slides: in.Slides, Size: in.Size, Style: in.Style, Position: in.Position, Background: in.Background, Photos: in.Photos,
+				Slides: in.Slides, Size: in.Size, Style: in.Style, Position: in.Position, Background: in.Background, Photos: in.Photos, Brand: in.Brand,
 			})
 			if err != nil {
 				return handleError[*apiv1.RenderedSlides](err)

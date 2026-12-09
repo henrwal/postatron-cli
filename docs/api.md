@@ -1091,6 +1091,10 @@ Every slide of a request shares its size, style and position, so the set matches
 - `style`: `outline` (white words edged in black; the default), `box` (black words on white boxes) or `plain` (white words with a soft shadow, the photo dimmed a little; dark words on a light colour).
 - `position`: `auto` (the default: centred on a plain colour, and on a photo wherever the photo is calmest, so the words land on sky or a wall rather than across a busy pattern; it cannot see faces, so choose `top` or `bottom` when a photo has one mid-frame), `center`, `top` or `bottom`.
 - `background`: the colour of slides with no photo, by default near-black `#111113`.
+- `brand`: a maker's mark drawn small and centred at the foot of every slide, below the words: `text` (a short line such as a web address, up to 40 characters, in the slides' style), and `logo_url` (a public `https` image, at most 25 MB) or `logo_id` (a `READY` upload) for a logo beside it.
+  Give a logo, a line, or both.
+  The logo is drawn at the line's height, keeping its shape: a PNG with a transparent background as it is, and an opaque logo, such as an app icon, with rounded corners.
+  On a portrait slide it stays above the caption TikTok and Reels draw, and the words fit in the space above it.
 
 Latin, Cyrillic, Greek and Vietnamese text draws; emoji cannot, and are left out and named in `warnings`.
 A slide with too much text to fit is refused with `422`, and so is a photo that cannot be read (an iPhone's HEIC needs converting to JPEG) or a photo search that finds nothing.

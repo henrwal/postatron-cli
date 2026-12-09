@@ -9285,6 +9285,9 @@
             "type": "string",
             "maxLength": 100,
             "description": "A search for free stock photos, such as `cosy morning coffee`, for every slide with no photo of its own and no `background` of its own. Postatron finds a set on Pixabay, from one photographer where it can so the slides look like one shoot, and repeats a photo only when the search found too few (each at most three times). Up to 10 different searches a request, with each slide's `photo`."
+          },
+          "brand": {
+            "$ref": "#/components/schemas/SlideBrand"
           }
         },
         "required": [
@@ -9318,6 +9321,26 @@
             "type": "string",
             "maxLength": 100,
             "description": "A search for this slide's stock photo alone, on Pixabay, instead of `image_url`, `image_id` or the request's `photos`."
+          }
+        }
+      },
+      "SlideBrand": {
+        "type": "object",
+        "description": "A maker's mark drawn small and centred at the foot of every slide, below the words: a logo and a short line side by side. Give a logo, a line, or both. On a portrait slide it stays above the caption TikTok and Reels draw.",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "A short line, such as a web address or a handle, up to 40 characters, set in the slides' style."
+          },
+          "logo_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "A public `https` link to a JPEG, PNG, GIF or WebP logo, at most 25 MB, drawn at the line's height keeping its shape. A PNG with a transparent background is drawn as it is; an opaque logo, such as an app icon, gets rounded corners. Not with `logo_id`."
+          },
+          "logo_id": {
+            "type": "string",
+            "description": "An upload id whose status is `READY` (`POST /v1/media/uploads`) for the logo, instead of `logo_url`."
           }
         }
       },
