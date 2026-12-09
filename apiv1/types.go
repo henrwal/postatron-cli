@@ -655,11 +655,25 @@ type Queue struct {
 	NextSlotError string     `json:"next_slot_error,omitempty"`
 	// Queued is how many of its posts are still to go out.
 	Queued int `json:"queued"`
+	// Scheduled is when its waiting posts go out, the soonest first, at most
+	// 20 of them.
+	Scheduled []time.Time `json:"scheduled,omitempty"`
+	// Accounts are the accounts of its profile, which a post added to it can
+	// go to.
+	Accounts []QueueAccount `json:"accounts,omitempty"`
 	// Rescheduled, on an update with MovePosts that changed the slots or
 	// timezone, is what moving its posts did. RescheduleError says why they
 	// did not move; the update itself was saved.
 	Rescheduled     *QueueRescheduled `json:"rescheduled,omitempty"`
 	RescheduleError string            `json:"reschedule_error,omitempty"`
+}
+
+// QueueAccount is an account of a queue's profile.
+type QueueAccount struct {
+	ID        string `json:"id"`
+	Platform  string `json:"platform"`
+	Username  string `json:"username"`
+	AvatarURL string `json:"avatar_url,omitempty"`
 }
 
 // QueueRescheduled is what moving a queue's posts onto its new slots did.
@@ -821,9 +835,13 @@ type AnalyticsReport struct {
 	Summary     AnalyticsSummary       `json:"summary"`
 	PerPlatform []AnalyticsPlatformRow `json:"per_platform"`
 	TopPosts    []AnalyticsPost        `json:"top_posts"`
-	Accounts    []AnalyticsAccount     `json:"accounts"`
-	GeneratedAt string                 `json:"generated_at"`
-	Notes       []string               `json:"notes,omitempty"`
+	// Trend is the period in order, for a chart: a point a day up to 30 days,
+	// a week for 90 days and a month for a year. Each sums what the posts
+	// published then have earned since.
+	Trend       []AnalyticsTrendPoint `json:"trend,omitempty"`
+	Accounts    []AnalyticsAccount    `json:"accounts"`
+	GeneratedAt string                `json:"generated_at"`
+	Notes       []string              `json:"notes,omitempty"`
 	// LastSyncAt is when the oldest numbers in the report were read from a
 	// platform, and NextSyncAt when they will next be read (RFC 3339).
 	// Each account is read at most once an hour; asking sooner returns the
@@ -850,6 +868,17 @@ type AnalyticsSummary struct {
 }
 
 // AnalyticsPlatformRow totals one platform.
+// AnalyticsTrendPoint is one step of the period: the posts published in it
+// and what they have earned. Date is the step's first day, YYYY-MM-DD.
+type AnalyticsTrendPoint struct {
+	Date     string `json:"date"`
+	Posts    int    `json:"posts"`
+	Likes    int64  `json:"likes"`
+	Comments int64  `json:"comments"`
+	Shares   int64  `json:"shares"`
+	Views    int64  `json:"views"`
+}
+
 type AnalyticsPlatformRow struct {
 	Platform string `json:"platform"`
 	Posts    int    `json:"posts"`
@@ -877,13 +906,20 @@ type AnalyticsPost struct {
 	Follows       *int64 `json:"follows"`
 	Engagement    int64  `json:"engagement"`
 	FromPostatron bool   `json:"posted_with_postatron"`
+	// ThumbnailURL is a still of the post on the platform's own image host,
+	// when the platform gives one. Its link can expire, so show it, never store it.
+	ThumbnailURL string `json:"thumbnail_url,omitempty"`
 }
 
 // AnalyticsAccount says whether an account's numbers could be read.
 type AnalyticsAccount struct {
-	ID        string `json:"id"`
-	Platform  string `json:"platform"`
-	Username  string `json:"username"`
+	ID       string `json:"id"`
+	Platform string `json:"platform"`
+	Username string `json:"username"`
+	// Name is the account's display name and AvatarURL its picture, when it
+	// has them.
+	Name      string `json:"name,omitempty"`
+	AvatarURL string `json:"avatar_url,omitempty"`
 	Followers int64  `json:"followers"`
 	Supported bool   `json:"supported"`
 	// Status is "ok", "unsupported", "reconnect_required", "unavailable" or "error".
@@ -907,6 +943,8 @@ type Upload struct {
 	Filename  string `json:"filename,omitempty"`
 	ExpiresAt string `json:"expires_at"`
 	Hint      string `json:"hint,omitempty"`
+	// Media is the file on the media CDN, once it has arrived.
+	Media *PostMedia `json:"media,omitempty"`
 }
 
 // Event statuses, types and ranges for ListEventsQuery.
@@ -961,7 +999,10 @@ type Event struct {
 	ProfileIDs []string `json:"profile_ids,omitempty"`
 	PostID     string   `json:"post_id,omitempty"`
 	// Excerpt is the start of the post's text.
-	Excerpt  string         `json:"excerpt,omitempty"`
+	Excerpt string `json:"excerpt,omitempty"`
+	// Media is the first image or video of the post an event is about, while
+	// the post still exists.
+	Media    *PostMedia     `json:"media,omitempty"`
 	Message  string         `json:"message,omitempty"`
 	Accounts []EventAccount `json:"accounts,omitempty"`
 	Request  *EventRequest  `json:"request,omitempty"`
@@ -983,6 +1024,8 @@ type EventAccount struct {
 	Status   string `json:"status,omitempty"`
 	Message  string `json:"message,omitempty"`
 	URL      string `json:"url,omitempty"`
+	// AvatarURL is the account's picture, while it is still connected.
+	AvatarURL string `json:"avatar_url,omitempty"`
 	// ErrorCode is a failed delivery's code, as on Delivery.
 	ErrorCode string `json:"error_code,omitempty"`
 }

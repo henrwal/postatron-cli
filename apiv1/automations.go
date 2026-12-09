@@ -14,6 +14,10 @@ type Automation struct {
 	ID        string `json:"id"`
 	AccountID string `json:"account_id"`
 	Platform  string `json:"platform"`
+	// Username is the account's handle and AvatarURL its picture, while it is
+	// still connected.
+	Username  string `json:"username,omitempty"`
+	AvatarURL string `json:"avatar_url,omitempty"`
 	// Keywords are matched anywhere in a comment, ignoring case.
 	Keywords []string `json:"keywords"`
 	// ExcludeWords stop a reply: a comment containing any of them gets no DM

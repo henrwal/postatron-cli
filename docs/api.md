@@ -733,6 +733,7 @@ Pass a queue's `name` or `id` as `queue` to `POST /v1/posts` to give a post its 
 `day` is 0 for Sunday to 6 for Saturday, and `time` is in the queue's `timezone`.
 A slot already taken by another scheduled post for the same profile is skipped.
 `next_slot` is left out when a post added now would not be placed, with `next_slot_error` saying why (the queue is paused, has no slots, or is full for the next year).
+`scheduled` is when its waiting posts go out, the soonest first, at most 20 of them, and `accounts` the accounts of its profile (`id`, `platform`, `username`, `avatar_url`), which a post added to it can go to.
 
 ### POST /v1/queues
 
@@ -793,6 +794,7 @@ A comment-to-DM automation watches an Instagram account or a Facebook Page: when
 `matched` counts comments that contained a keyword and `sent` the DMs that went out.
 The gap is the platform refusing a send (a comment more than 7 days old, one already answered privately, DMs closed), and `last_error` is the latest refusal.
 `limit` is how many automations the plan includes, switched-off ones counted.
+Each automation carries its account's `username` and `avatar_url` while the account is still connected.
 
 ### POST /v1/automations
 
@@ -864,6 +866,7 @@ Recent posts on the connected accounts with their comment counts: the way into a
 ```
 
 `id` is the platform's id for the post, not a Postatron post id.
+`thumbnail_url` is a still of the post on the platform's own image host, when the platform gives one, and `avatar_url` the account's picture; a platform's link can expire, so show it and never store it.
 `accounts` says, for each account asked about, whether it could be read, and if not why: `reason` for a platform Postatron does not read, `error` for a read that failed, and `reconnect_required` for an account that must be connected again.
 One account failing does not fail the request.
 
@@ -998,6 +1001,9 @@ The numbers behind the dashboard's Analytics page.
 
 A metric a platform does not report is `null`, never a negative number.
 `top_posts` holds at most ten posts.
+Each has a `thumbnail_url` when its platform gives a still, on the platform's own image host, whose link can expire.
+`trend` is the period in order, for a chart: a point a day up to 30 days, a week for 90 days and a month for a year, each with the `posts` published then and the `likes`, `comments`, `shares` and `views` they have earned since.
+Each account in `accounts` has its `name` and `avatar_url` when it has them.
 YouTube's numbers are in `per_platform` as YouTube reports them, but YouTube's API policies keep them out of engagement totals, engagement rates and `top_posts`.
 X and Pinterest are not included; their accounts come back with `status: "unsupported"` and the reason.
 Each account is read from its platform at most once an hour: `last_sync_at` is when the oldest numbers were read and `next_sync_at` when they will be read again, so asking sooner returns the same report.
@@ -1041,6 +1047,7 @@ Events are kept for 90 days.
 
 `kind` is `post.published`, `post.partial`, `post.failed`, `post.unpublished` (came due without a plan), `account.connected`, `account.disconnected` (with `reason`: `user`, `expired` or `revoked`), `account.needs_attention` (with `at_risk` and `at_risk_count`, the scheduled posts it will fail) or `api.request` (with `request`: `method`, `path`, `status_code`, `code`, `duration_ms`, `tool`, `key_name`).
 A failed account carries `error_code`, as a delivery does.
+An account still connected carries its `avatar_url`, and an event about a post that still exists its first image or video as `media` (`{type, url}`, with a video's `thumbnail_url`).
 A team workspace key sees what the Logs page shows that member: events about their profiles, and what they did themselves.
 It takes the `posts:read` scope.
 
@@ -1063,6 +1070,7 @@ The link carries no credential; someone who intercepts it gets a sign-in page.
 ### GET /v1/media/uploads/{id}
 
 `status` is `PENDING` until the file arrives and `READY` afterwards.
+A ready upload carries the file as `media` (`{type, url}` on Postatron's media CDN).
 Pass a ready id to `POST /v1/posts` in `media_ids`.
 
 ### POST /v1/slides

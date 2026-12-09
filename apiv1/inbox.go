@@ -45,6 +45,11 @@ type InboxPost struct {
 	PublishedAt time.Time `json:"published_at"`
 	Comments    int64     `json:"comments"`
 	Likes       int64     `json:"likes"`
+	// ThumbnailURL is a still of the post on the platform's own image host and
+	// AvatarURL the account's picture, when there is one. A platform's link
+	// can expire, so show it, never store it.
+	ThumbnailURL string `json:"thumbnail_url,omitempty"`
+	AvatarURL    string `json:"avatar_url,omitempty"`
 }
 
 // InboxPostList is the response of GET /v1/inbox/posts.

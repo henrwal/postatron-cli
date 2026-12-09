@@ -7349,6 +7349,21 @@
           "reschedule_error": {
             "type": "string",
             "description": "On an update with `move_posts`, why the posts did not move. The change to the queue was saved."
+          },
+          "scheduled": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "When its waiting posts go out, the soonest first, at most 20."
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueueAccount"
+            },
+            "description": "The accounts of its profile, which a post added to it can go to."
           }
         },
         "required": [
@@ -7549,6 +7564,15 @@
             "type": "string",
             "description": "When it last changed.",
             "format": "date-time"
+          },
+          "username": {
+            "type": "string",
+            "description": "The account's handle, while it is still connected."
+          },
+          "avatar_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "The account's picture, when it has one."
           }
         },
         "required": [
@@ -7802,6 +7826,16 @@
           "likes": {
             "type": "integer",
             "description": "How many likes it has."
+          },
+          "thumbnail_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "A still of the post on the platform's own image host, when the platform gives one. The link can expire: show it, never store it."
+          },
+          "avatar_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "The account's picture, when it has one."
           }
         },
         "required": [
@@ -8314,6 +8348,13 @@
             "type": "string",
             "description": "When they will next be read. Each account is read at most once an hour, so asking sooner returns the same numbers.",
             "format": "date-time"
+          },
+          "trend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsTrendPoint"
+            },
+            "description": "The period in order, for a chart: a point a day up to 30 days, a week for 90 days and a month for a year."
           }
         },
         "required": [
@@ -8510,6 +8551,11 @@
           "posted_with_postatron": {
             "type": "boolean",
             "description": "Whether the post was made with Postatron."
+          },
+          "thumbnail_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "A still of the post on the platform's own image host, when the platform gives one. The link can expire: show it, never store it."
           }
         },
         "required": [
@@ -8564,6 +8610,15 @@
           "reason": {
             "type": "string",
             "description": "Why not, when they could not."
+          },
+          "name": {
+            "type": "string",
+            "description": "The account's display name."
+          },
+          "avatar_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "The account's picture, when it has one."
           }
         },
         "required": [
@@ -8617,6 +8672,10 @@
           "hint": {
             "type": "string",
             "description": "What to do next, in a sentence."
+          },
+          "media": {
+            "$ref": "#/components/schemas/PostMedia",
+            "description": "The file on the media CDN, once it has arrived."
           }
         },
         "required": [
@@ -8722,6 +8781,10 @@
           "at_risk_count": {
             "type": "integer",
             "description": "How many scheduled posts are at risk in all."
+          },
+          "media": {
+            "$ref": "#/components/schemas/PostMedia",
+            "description": "The first image or video of the post the event is about, while the post still exists."
           }
         },
         "required": [
@@ -8768,6 +8831,11 @@
           "error_code": {
             "$ref": "#/components/schemas/DeliveryErrorCode",
             "description": "A failed delivery's code, as on `Delivery`."
+          },
+          "avatar_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "The account's picture, while it is still connected."
           }
         },
         "required": [
@@ -9486,6 +9554,66 @@
         "required": [
           "type",
           "url"
+        ]
+      },
+      "AnalyticsTrendPoint": {
+        "type": "object",
+        "description": "One step of the period: the posts published in it and what they have earned since.",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "The step's first day."
+          },
+          "posts": {
+            "type": "integer",
+            "description": "Posts published in the step."
+          },
+          "likes": {
+            "type": "integer"
+          },
+          "comments": {
+            "type": "integer"
+          },
+          "shares": {
+            "type": "integer"
+          },
+          "views": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "date",
+          "posts",
+          "likes",
+          "comments",
+          "shares",
+          "views"
+        ]
+      },
+      "QueueAccount": {
+        "type": "object",
+        "description": "An account of a queue's profile.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/Platform"
+          },
+          "username": {
+            "type": "string"
+          },
+          "avatar_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "The account's picture, when it has one."
+          }
+        },
+        "required": [
+          "id",
+          "platform",
+          "username"
         ]
       }
     }
