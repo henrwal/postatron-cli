@@ -374,6 +374,8 @@ Response `201 Created`:
 
 Every post, here and from the other endpoints, also carries:
 
+- `media`: its images and videos in order, each `{type, url}` on Postatron's media CDN, with a video's `thumbnail_url` and an image's `alt_text` when it has them; left out for a text post.
+  Each delivery also has the account's `avatar_url`, as it was when the post was saved.
 - `source`: where it was made, `dashboard`, `api` or `mcp`.
 - `created_by` and `updated_by`: `{id, name}` of the person who made it and of whoever last changed it; in a team they can differ.
 - `queue`: `{id, name}` of the queue that chose its time, when one did (`name` is empty once the queue is deleted).
@@ -570,6 +572,7 @@ Asking for a `platform` whose account in `profile` needs reconnecting does the s
 
 `status` is `connected` or `reconnect_required`: no sign-in stored, one the platform has refused, or one expired with nothing to renew it.
 A Pinterest account with a default board also has `default_board_id`, the board its Pins go to when a post names none.
+`avatar_url` is the account's picture, when it has one.
 A post to a `reconnect_required` account is refused; `POST /v1/accounts/connect` with its `account_id` gives the link that fixes it.
 
 ### DELETE /v1/accounts/{id}

@@ -6416,6 +6416,11 @@
           "warning": {
             "type": "boolean",
             "description": "True on a `published` delivery that carries an `error`: the post is live, and the error is about something after it."
+          },
+          "avatar_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "The account's picture as it was when the post was saved, when it has one."
           }
         },
         "required": [
@@ -6540,6 +6545,13 @@
               "$ref": "#/components/schemas/Delivery"
             },
             "description": "One entry per account the post goes to."
+          },
+          "media": {
+            "type": "array",
+            "description": "The post's images and videos, in order, on Postatron's media CDN. Left out for a text post.",
+            "items": {
+              "$ref": "#/components/schemas/PostMedia"
+            }
           },
           "source": {
             "type": "string",
@@ -6753,6 +6765,11 @@
           "default_board_id": {
             "type": "string",
             "description": "A Pinterest account's default board: where its Pins go when a post names none. Left out when it has none."
+          },
+          "avatar_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "The account's picture, when it has one: a copy on Postatron's media CDN for most platforms, the platform's own address for Bluesky and Pinterest."
           }
         },
         "required": [
@@ -9436,6 +9453,38 @@
         "required": [
           "source",
           "photographer",
+          "url"
+        ]
+      },
+      "PostMedia": {
+        "type": "object",
+        "description": "One image or video of a post.",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "image",
+              "video"
+            ],
+            "description": "`image` or `video`."
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "The file on Postatron's media CDN."
+          },
+          "thumbnail_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "A video's still frame, when it has one."
+          },
+          "alt_text": {
+            "type": "string",
+            "description": "The image's description for screen readers, when it has one."
+          }
+        },
+        "required": [
+          "type",
           "url"
         ]
       }

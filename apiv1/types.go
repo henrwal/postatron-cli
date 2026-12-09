@@ -446,6 +446,9 @@ type Delivery struct {
 	// Warning is true on a published delivery that carries an Error: the
 	// post is live, and Error is about something after it.
 	Warning bool `json:"warning,omitempty"`
+	// AvatarURL is the account's picture as it was when the post was saved,
+	// when it has one.
+	AvatarURL string `json:"avatar_url,omitempty"`
 }
 
 // Unpublished reasons for PostUnpublished.Reason.
@@ -480,6 +483,9 @@ type Post struct {
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    *time.Time `json:"updated_at,omitempty"`
 	Deliveries   []Delivery `json:"deliveries"`
+	// Media is the post's images and videos, in order, at their addresses
+	// on Postatron's media CDN. Empty for a text post.
+	Media []PostMedia `json:"media,omitempty"`
 	// Source is where the post was made: dashboard, api or mcp. Empty on
 	// posts from before it was recorded.
 	Source string `json:"source,omitempty"`
@@ -503,6 +509,16 @@ type Post struct {
 	// 50, Threads 250, TikTok about 15, LinkedIn about 50), so the posts past
 	// it would fail. The post is saved anyway.
 	Warnings []string `json:"warnings,omitempty"`
+}
+
+// PostMedia is one image or video of a post.
+type PostMedia struct {
+	// Type is image or video.
+	Type string `json:"type"`
+	URL  string `json:"url"`
+	// ThumbnailURL is a video's still frame, when it has one.
+	ThumbnailURL string `json:"thumbnail_url,omitempty"`
+	AltText      string `json:"alt_text,omitempty"`
 }
 
 // PostAuthor names a person on the account. Name is empty when the person
@@ -590,6 +606,10 @@ type Account struct {
 	// Pins go to when a post names none, as chosen in the dashboard. Empty
 	// when it has none, and a post to it then needs PinterestOptions.Board.
 	DefaultBoardID string `json:"default_board_id,omitempty"`
+	// AvatarURL is the account's picture, when it has one: a copy on
+	// Postatron's media CDN for most platforms, the platform's own address
+	// for Bluesky and Pinterest.
+	AvatarURL string `json:"avatar_url,omitempty"`
 }
 
 // AccountList is the response of GET /v1/accounts.
