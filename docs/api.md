@@ -256,6 +256,11 @@ Content and media:
 - Up to 35 images or one video across both, and a post cannot mix images and video.
 - A post takes no more images than every one of its platforms does: TikTok 35, LinkedIn 20, Instagram and Facebook 10, Pinterest 5, X and Bluesky 4, Threads 1.
   A post over one platform's number is refused with `422` naming it.
+- `platform_media`: media a platform gets in place of the post's, by platform (`x`, `instagram`, `facebook`, `linkedin`, `tiktok`, `youtube`, `threads`, `bluesky`, `pinterest`), each `{media_urls, media_ids}`.
+  Use it to send differently shaped media in one post, such as portrait slides to TikTok and feed slides to Instagram, rather than making a post per platform.
+  Each platform is judged on the media it receives, so the post's own `media_ids` can be left out when every platform has its own.
+  A platform the post does not go to is refused with `422`, and the post's 10 `media_urls` include these.
+  Reads return it as `platform_media`, each platform's media laid out like `media`.
 - Instagram and TikTok need an image or a video; YouTube needs a video.
 - Pinterest needs an image, two to five images for a carousel, or one video, and a board for every Pinterest account, named in `pinterest` or the account's default (see Pinterest boards below).
 - An account that cannot post until it is connected again (`status: "reconnect_required"` in `GET /v1/accounts`) is refused with `422 reconnect_required`, as the dashboard refuses it, rather than accepted only to fail when the post goes out.

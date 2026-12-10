@@ -130,6 +130,14 @@ type CreatePostRequest struct {
 	TikTok    *TikTokOptions    `json:"tiktok,omitempty"`
 	YouTube   *YouTubeOptions   `json:"youtube,omitempty"`
 	Pinterest *PinterestOptions `json:"pinterest,omitempty"`
+	// PlatformMedia gives a platform media of its own in place of MediaURLs
+	// and MediaIDs, by platform name (x, instagram, facebook, linkedin,
+	// tiktok, youtube, threads, bluesky, pinterest), so one post can carry a
+	// 9:16 set for TikTok and a 4:5 set for the Instagram feed. Platforms
+	// not named get the post's own media. An empty entry ({}) sends that
+	// platform the text alone. Each named platform needs an account among
+	// the post's accounts.
+	PlatformMedia map[string]PlatformMediaInput `json:"platform_media,omitempty"`
 	// IdempotencyKey, when set, is sent as the Idempotency-Key header: up to
 	// 255 printable characters, unique per post, such as a UUID. Sending
 	// the same request with the same key within 24 hours answers with the
@@ -138,6 +146,13 @@ type CreatePostRequest struct {
 	// different body is refused (CodeIdempotencyKeyReused), and so is one
 	// still being handled (CodeIdempotencyKeyInUse).
 	IdempotencyKey string `json:"-"`
+}
+
+// PlatformMediaInput is one platform's own media in a CreatePostRequest,
+// given like the post's: public https links, or upload ids.
+type PlatformMediaInput struct {
+	MediaURLs []string `json:"media_urls,omitempty"`
+	MediaIDs  []string `json:"media_ids,omitempty"`
 }
 
 // IdempotencyKeyHeader carries CreatePostRequest.IdempotencyKey.
@@ -486,6 +501,10 @@ type Post struct {
 	// Media is the post's images and videos, in order, at their addresses
 	// on Postatron's media CDN. Empty for a text post.
 	Media []PostMedia `json:"media,omitempty"`
+	// PlatformMedia is the media a platform gets in place of Media, by
+	// platform name, when the post gave it its own; an empty list means
+	// that platform gets the text alone.
+	PlatformMedia map[string][]PostMedia `json:"platform_media,omitempty"`
 	// Source is where the post was made: dashboard, api or mcp. Empty on
 	// posts from before it was recorded.
 	Source string `json:"source,omitempty"`

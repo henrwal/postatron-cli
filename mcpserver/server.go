@@ -81,6 +81,7 @@ const (
 		"Pass a queue's name to create_post as queue to schedule a post into that slot instead of choosing a time."
 	descCreatePost = "Publish a post now, schedule it, or add it to a queue. Omit scheduled_at and queue to publish immediately. " +
 		"Instagram and TikTok need an image or a video, YouTube a video, and Pinterest an image or a video and a board. Posts are not capped, except on X: each tweet counts against the plan's monthly X post cap, and one with a link against its smaller X link cap. " +
+		"To give platforms differently shaped media, such as portrait slides for TikTok and feed slides for Instagram, make one post with platform_media rather than a post per platform. " +
 		"An account that needs reconnecting is refused with reconnect_required; give the person connect_account's link for it."
 	descListPosts = "List posts, most recent first, filtered by status, platform, profile or date. A draft with unpublished.reason no_plan came due while the account " +
 		"had no plan and went back to the drafts; once there is a plan, schedule or publish it with update_post."
@@ -112,7 +113,7 @@ const (
 		"For photos, use the person's own (image_url, or image_id from attach_file or create_upload) or find free stock photos: photos is a search for the whole slideshow, such as \"cosy morning coffee\", which finds a set that looks like one shoot, and a slide's photo is a search for that slide alone; a slide with its own background stays a plain colour, as suits a closing call to action. " +
 		"brand puts a logo (logo_url, or logo_id from attach_file or create_upload), a short line such as the web address, or both, small at the foot of every slide below the words; use it when the person wants their logo or address on the slides. " +
 		"It returns media_ids in order and a url for each slide: show the person the slides, saying stock photos are from Pixabay, and once they are happy pass media_ids to create_post. " +
-		"A post takes up to 35 slides on TikTok, 20 on LinkedIn, 10 on Instagram and Facebook, 5 on Pinterest, and 4 on X and Bluesky. Emoji can't be drawn, so put them in the caption. Nothing is posted."
+		"A post takes up to 35 slides on TikTok, 20 on LinkedIn, 10 on Instagram and Facebook, 5 on Pinterest, and 4 on X and Bluesky. For TikTok and the Instagram feed together, draw the slides twice (size portrait, then feed) and pass each set to its platform in one create_post's platform_media. Emoji can't be drawn, so put them in the caption. Nothing is posted."
 	descGetUpload  = "Report whether the person has uploaded their file yet. Status is PENDING until they do and READY afterwards. Do not poll in a tight loop: ask them to tell you when they are done."
 	descListEvents = "The account's event log, newest first, as the dashboard's Logs page shows it: each post's outcome on every account (a failure with its error_code), " +
 		"accounts connected, disconnected or needing a reconnect, and API or MCP calls that changed something or were refused. " +
@@ -165,20 +166,21 @@ const (
 
 // CreatePostInput is the create_post tool input.
 type CreatePostInput struct {
-	Content        string                  `json:"content" jsonschema:"The post text."`
-	AccountIDs     []string                `json:"account_ids,omitempty" jsonschema:"Social account ids from list_accounts or list_profiles."`
-	Platforms      []string                `json:"platforms,omitempty" jsonschema:"Alternative to account_ids: post to the account on each of these platforms in profile, e.g. [\"x\", \"linkedin\"]."`
-	Profile        string                  `json:"profile,omitempty" jsonschema:"A profile name or id from list_profiles. Needed with platforms when a platform has accounts in more than one profile; if you are not sure which brand the person means, ask rather than guess."`
-	ScheduledAt    string                  `json:"scheduled_at,omitempty" jsonschema:"RFC 3339 timestamp to publish at. Omit to publish now."`
-	Queue          string                  `json:"queue,omitempty" jsonschema:"A queue name or id from list_queues: the post goes out in that queue's next free slot instead of at scheduled_at. Its accounts must be in the queue's profile, which is also what platforms means when profile is omitted."`
-	MediaURLs      []string                `json:"media_urls,omitempty" jsonschema:"Public https URLs of images or video to attach, at most 10. They must be reachable from the open internet."`
-	MediaIDs       []string                `json:"media_ids,omitempty" jsonschema:"Upload ids from create_upload, for files the person picked in their browser, or from render_slides. Use this for anything on their own device. Up to 35 images or one video across media_ids and media_urls, and no more images than each platform takes: TikTok 35, LinkedIn 20, Instagram and Facebook 10, Pinterest 5, X and Bluesky 4, Threads 1."`
-	X              *apiv1.XOptions         `json:"x,omitempty" jsonschema:"X-only options: a thread, a poll, who can reply, a Community, X-only text. content (X-only text), thread (replies under the first tweet, each with content and optional media_urls or media_ids), community (id or link), share_with_followers, reply_settings (following, mentioned_users, subscribers or verified), long_post (Premium only), poll (options and duration_minutes; no media with a poll)."`
-	Instagram      *apiv1.InstagramOptions `json:"instagram,omitempty" jsonschema:"Instagram-only options: post_type (auto, feed, story, reel or carousel), caption (Instagram-only text), first_comment, collaborators (up to 3 usernames), user_tags, ai_generated, trial_reel (manual or performance, reels only), image_shape (original, square, portrait or landscape; feed images and carousels)."`
-	TikTok         *apiv1.TikTokOptions    `json:"tiktok,omitempty" jsonschema:"TikTok settings. With privacy the post is published directly, and TikTok needs disable_comment, commercial_content and music_usage_confirmed, plus disable_duet and disable_stitch for a video. Ask the person for these rather than choosing them. With draft, or with no tiktok block, it goes to the creator's TikTok inbox to finish in the app. title is a video's caption (up to 2200, replacing content) or a photo post's title (up to 90); description is a photo post's text (up to 4000); privacy is public_to_everyone, mutual_follow_friends, follower_of_creator or self_only. music_usage_confirmed is the person accepting TikTok's declaration: show them \"By posting, you agree to TikTok's Music Usage Confirmation\" (with branded_content: \"...TikTok's Branded Content Policy and Music Usage Confirmation\") and never agree for them."`
-	YouTube        *apiv1.YouTubeOptions   `json:"youtube,omitempty" jsonschema:"YouTube options: title (up to 100 characters, no < or >; default the first line of content), description (replaces content, up to 5000 bytes, no < or >), privacy (public, unlisted or private; default public), made_for_kids (ask the person), tags, category_id (default 22, People & Blogs), thumbnail_url or thumbnail_id (JPEG or PNG; verified channels only). first_comment is not available yet: it is refused until Google verifies the scope it needs, so leave it out."`
-	Pinterest      *apiv1.PinterestOptions `json:"pinterest,omitempty" jsonschema:"Pinterest options: board (the board to save the Pin to, by name or id; left out, each account's default board; an unknown one, or none at all, is refused with the account's board names, so ask the person which), boards (for several Pinterest accounts, each account id from list_accounts to its board; wins over board), title (up to 100 characters; default the first line of content), description (replaces content, up to 800 characters), link (where the Pin leads, a full https address)."`
-	IdempotencyKey string                  `json:"idempotency_key,omitempty" jsonschema:"A unique key for this post, such as a UUID, of up to 255 printable ASCII characters. If a create_post call fails or times out before you see its answer, call it again with the same key and the same arguments: you get the post the first call made, and no second post is made. Use a new key for each new post."`
+	Content        string                              `json:"content" jsonschema:"The post text."`
+	AccountIDs     []string                            `json:"account_ids,omitempty" jsonschema:"Social account ids from list_accounts or list_profiles."`
+	Platforms      []string                            `json:"platforms,omitempty" jsonschema:"Alternative to account_ids: post to the account on each of these platforms in profile, e.g. [\"x\", \"linkedin\"]."`
+	Profile        string                              `json:"profile,omitempty" jsonschema:"A profile name or id from list_profiles. Needed with platforms when a platform has accounts in more than one profile; if you are not sure which brand the person means, ask rather than guess."`
+	ScheduledAt    string                              `json:"scheduled_at,omitempty" jsonschema:"RFC 3339 timestamp to publish at. Omit to publish now."`
+	Queue          string                              `json:"queue,omitempty" jsonschema:"A queue name or id from list_queues: the post goes out in that queue's next free slot instead of at scheduled_at. Its accounts must be in the queue's profile, which is also what platforms means when profile is omitted."`
+	MediaURLs      []string                            `json:"media_urls,omitempty" jsonschema:"Public https URLs of images or video to attach, at most 10. They must be reachable from the open internet."`
+	MediaIDs       []string                            `json:"media_ids,omitempty" jsonschema:"Upload ids from create_upload, for files the person picked in their browser, or from render_slides. Use this for anything on their own device. Up to 35 images or one video across media_ids and media_urls, and no more images than each platform takes: TikTok 35, LinkedIn 20, Instagram and Facebook 10, Pinterest 5, X and Bluesky 4, Threads 1."`
+	X              *apiv1.XOptions                     `json:"x,omitempty" jsonschema:"X-only options: a thread, a poll, who can reply, a Community, X-only text. content (X-only text), thread (replies under the first tweet, each with content and optional media_urls or media_ids), community (id or link), share_with_followers, reply_settings (following, mentioned_users, subscribers or verified), long_post (Premium only), poll (options and duration_minutes; no media with a poll)."`
+	Instagram      *apiv1.InstagramOptions             `json:"instagram,omitempty" jsonschema:"Instagram-only options: post_type (auto, feed, story, reel or carousel), caption (Instagram-only text), first_comment, collaborators (up to 3 usernames), user_tags, ai_generated, trial_reel (manual or performance, reels only), image_shape (original, square, portrait or landscape; feed images and carousels)."`
+	TikTok         *apiv1.TikTokOptions                `json:"tiktok,omitempty" jsonschema:"TikTok settings. With privacy the post is published directly, and TikTok needs disable_comment, commercial_content and music_usage_confirmed, plus disable_duet and disable_stitch for a video. Ask the person for these rather than choosing them. With draft, or with no tiktok block, it goes to the creator's TikTok inbox to finish in the app. title is a video's caption (up to 2200, replacing content) or a photo post's title (up to 90); description is a photo post's text (up to 4000); privacy is public_to_everyone, mutual_follow_friends, follower_of_creator or self_only. music_usage_confirmed is the person accepting TikTok's declaration: show them \"By posting, you agree to TikTok's Music Usage Confirmation\" (with branded_content: \"...TikTok's Branded Content Policy and Music Usage Confirmation\") and never agree for them."`
+	YouTube        *apiv1.YouTubeOptions               `json:"youtube,omitempty" jsonschema:"YouTube options: title (up to 100 characters, no < or >; default the first line of content), description (replaces content, up to 5000 bytes, no < or >), privacy (public, unlisted or private; default public), made_for_kids (ask the person), tags, category_id (default 22, People & Blogs), thumbnail_url or thumbnail_id (JPEG or PNG; verified channels only). first_comment is not available yet: it is refused until Google verifies the scope it needs, so leave it out."`
+	Pinterest      *apiv1.PinterestOptions             `json:"pinterest,omitempty" jsonschema:"Pinterest options: board (the board to save the Pin to, by name or id; left out, each account's default board; an unknown one, or none at all, is refused with the account's board names, so ask the person which), boards (for several Pinterest accounts, each account id from list_accounts to its board; wins over board), title (up to 100 characters; default the first line of content), description (replaces content, up to 800 characters), link (where the Pin leads, a full https address)."`
+	PlatformMedia  map[string]apiv1.PlatformMediaInput `json:"platform_media,omitempty" jsonschema:"Media a platform gets instead of media_urls and media_ids, by platform name (x, instagram, facebook, linkedin, tiktok, youtube, threads, bluesky, pinterest), each with its own media_urls or media_ids. Use it when platforms need different shapes, such as a 9:16 set for TikTok (render_slides with size portrait) and a 4:5 set for the Instagram feed (size feed): one post carries both, rather than a post per platform. Platforms not named get media_urls and media_ids, and {} sends a platform the text alone."`
+	IdempotencyKey string                              `json:"idempotency_key,omitempty" jsonschema:"A unique key for this post, such as a UUID, of up to 255 printable ASCII characters. If a create_post call fails or times out before you see its answer, call it again with the same key and the same arguments: you get the post the first call made, and no second post is made. Use a new key for each new post."`
 }
 
 // UpdatePostInput is the update_post tool input.
@@ -548,18 +550,19 @@ func New(ops apiv1.Operations) *mcp.Server {
 	mcp.AddTool(server, describe(&mcp.Tool{Name: ToolCreatePost, Description: descCreatePost}),
 		func(ctx context.Context, _ *mcp.CallToolRequest, in CreatePostInput) (*mcp.CallToolResult, *apiv1.Post, error) {
 			req := apiv1.CreatePostRequest{
-				Content:    in.Content,
-				Platforms:  in.Platforms,
-				AccountIDs: in.AccountIDs,
-				Profile:    in.Profile,
-				MediaURLs:  in.MediaURLs,
-				MediaIDs:   in.MediaIDs,
-				Queue:      strings.TrimSpace(in.Queue),
-				X:          in.X,
-				Instagram:  in.Instagram,
-				TikTok:     in.TikTok,
-				YouTube:    in.YouTube,
-				Pinterest:  in.Pinterest,
+				Content:       in.Content,
+				Platforms:     in.Platforms,
+				AccountIDs:    in.AccountIDs,
+				Profile:       in.Profile,
+				MediaURLs:     in.MediaURLs,
+				MediaIDs:      in.MediaIDs,
+				Queue:         strings.TrimSpace(in.Queue),
+				X:             in.X,
+				Instagram:     in.Instagram,
+				TikTok:        in.TikTok,
+				YouTube:       in.YouTube,
+				Pinterest:     in.Pinterest,
+				PlatformMedia: in.PlatformMedia,
 				// Sent as the Idempotency-Key header, as the remote server does.
 				IdempotencyKey: strings.TrimSpace(in.IdempotencyKey),
 			}

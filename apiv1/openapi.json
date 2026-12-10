@@ -6267,6 +6267,13 @@
           },
           "pinterest": {
             "$ref": "#/components/schemas/PinterestOptions"
+          },
+          "platform_media": {
+            "type": "object",
+            "description": "Media a platform gets in place of `media_urls` and `media_ids`, by platform name (`x`, `instagram`, `facebook`, `linkedin`, `tiktok`, `youtube`, `threads`, `bluesky`, `pinterest`), so one post can carry a 9:16 set for TikTok and a 4:5 set for the Instagram feed. Platforms not named get the post's own media. Each named platform needs an account among the post's accounts, and its media is checked against that platform's rules.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PlatformMediaInput"
+            }
           }
         },
         "required": [
@@ -6551,6 +6558,16 @@
             "description": "The post's images and videos, in order, on Postatron's media CDN. Left out for a text post.",
             "items": {
               "$ref": "#/components/schemas/PostMedia"
+            }
+          },
+          "platform_media": {
+            "type": "object",
+            "description": "The media a platform gets in place of `media`, by platform name, when the post gave it its own. An empty list means that platform gets the text alone.",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/PostMedia"
+              }
             }
           },
           "source": {
@@ -9637,6 +9654,27 @@
           "platform",
           "username"
         ]
+      },
+      "PlatformMediaInput": {
+        "type": "object",
+        "description": "One platform's own media in a new post, given like the post's: public https links, or upload ids. Empty (`{}`) sends that platform the text alone.",
+        "properties": {
+          "media_urls": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "description": "Public https URLs of images or a video, downloaded when the post is made. At most 10 across the whole post."
+          },
+          "media_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Upload ids whose status is `READY`, from `POST /v1/media/uploads` or `POST /v1/slides`."
+          }
+        }
       }
     }
   }

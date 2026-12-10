@@ -8,7 +8,7 @@ There are two ways to connect, with the same tools:
 
 | Tool | Endpoint | Arguments |
 | --- | --- | --- |
-| `create_post` | `POST /v1/posts` | `content` (required), `platforms` or `account_ids`, `profile`, `media_urls`, `media_ids`, `scheduled_at` or `queue`, `x`, `instagram`, `tiktok`, `youtube`, `pinterest`, `idempotency_key` |
+| `create_post` | `POST /v1/posts` | `content` (required), `platforms` or `account_ids`, `profile`, `media_urls`, `media_ids`, `platform_media`, `scheduled_at` or `queue`, `x`, `instagram`, `tiktok`, `youtube`, `pinterest`, `idempotency_key` |
 | `list_posts` | `GET /v1/posts` | `status`, `platform`, `profile`, `from`, `to`, `limit`, `cursor` |
 | `get_post` | `GET /v1/posts/{id}` | `post_id` (required) |
 | `update_post` | `PATCH /v1/posts/{id}` | `post_id` (required), `content`, `scheduled_at`, `add_platforms`, `add_account_ids`, `remove_account_ids`, `profile`, `publish_now`, `queue`, `x`, `instagram`, `tiktok`, `youtube`, `pinterest` |
@@ -214,6 +214,10 @@ Logs go to stderr; stdout carries the protocol and must stay clean.
 > **You:** Turn our five spring care tips into a TikTok slideshow.
 >
 > **Claude** writes a hook and one tip a slide with you, calls `render_slides` with `{"photos": "spring flowers in a vase", "slides": [{"text": "5 ways to keep spring flowers fresh"}, {"text": "1. Cut the stems at an angle"}, ...]}`, which finds a matching set of free stock photos on Pixabay, shows you the slides, and once you are happy calls `create_post` with the returned `media_ids`.
+>
+> **You:** Post those to TikTok and Instagram too.
+>
+> **Claude** draws the slides again in the feed's 4:5 (`size: "feed"`) and makes one post, giving TikTok the portrait set and Instagram the feed set through `platform_media`: `{"platforms": ["tiktok", "instagram"], "platform_media": {"tiktok": {"media_ids": [...]}, "instagram": {"media_ids": [...]}}}`.
 >
 > **You:** Did yesterday's launch post go out everywhere?
 >

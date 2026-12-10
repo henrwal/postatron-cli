@@ -136,6 +136,35 @@ func newRootCommand(stdout, stderr io.Writer) (*cobra.Command, *globals) {
 	return root, g
 }
 
+// parsePlatformMedia reads --platform-media values (platform=a,b,c): each
+// item an https link or an upload id.
+func parsePlatformMedia(values []string) (map[string]apiv1.PlatformMediaInput, error) {
+	if len(values) == 0 {
+		return nil, nil
+	}
+	out := map[string]apiv1.PlatformMediaInput{}
+	for _, value := range values {
+		platform, list, ok := strings.Cut(value, "=")
+		platform = strings.ToLower(strings.TrimSpace(platform))
+		if !ok || platform == "" {
+			return nil, usageError(fmt.Sprintf("--platform-media takes platform=media,media (got %q)", value))
+		}
+		in := out[platform]
+		for _, item := range strings.Split(list, ",") {
+			item = strings.TrimSpace(item)
+			switch {
+			case item == "":
+			case strings.HasPrefix(item, "https://") || strings.HasPrefix(item, "http://"):
+				in.MediaURLs = append(in.MediaURLs, item)
+			default:
+				in.MediaIDs = append(in.MediaIDs, item)
+			}
+		}
+		out[platform] = in
+	}
+	return out, nil
+}
+
 func newCreatePostCommand(g *globals) *cobra.Command {
 	var (
 		content     string
@@ -147,6 +176,7 @@ func newCreatePostCommand(g *globals) *cobra.Command {
 		scheduledAt string
 		queue       string
 		idemKey     string
+		ownMedia    []string
 		options     platformFlags
 	)
 	cmd := &cobra.Command{
@@ -160,6 +190,7 @@ func newCreatePostCommand(g *globals) *cobra.Command {
   postatron create-post --content "Tea or coffee?" --platforms x --poll "Tea,Coffee" --reply-settings following
   postatron create-post --content "1/ A thread" --platforms x --thread "2/ More" --thread "3/ The end"
   postatron create-post --content "New reel" --platforms instagram --media-urls https://example.com/r.mp4 --options '{"instagram":{"post_type":"reel","trial_reel":"manual"}}'
+  postatron create-post --content "Five tips" --platforms instagram,tiktok --platform-media tiktok=up_1,up_2 --platform-media instagram=up_3,up_4
   postatron create-post --content "Autumn soup" --platforms pinterest --media-urls https://example.com/soup.jpg --options '{"pinterest":{"board":"Recipes","link":"https://example.com/soup"}}'`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			req := apiv1.CreatePostRequest{
@@ -179,6 +210,9 @@ func newCreatePostCommand(g *globals) *cobra.Command {
 				return err
 			}
 			req.X, req.Instagram, req.TikTok, req.YouTube, req.Pinterest = opts.X, opts.Instagram, opts.TikTok, opts.YouTube, opts.Pinterest
+			if req.PlatformMedia, err = parsePlatformMedia(ownMedia); err != nil {
+				return err
+			}
 			if scheduledAt != "" && queue != "" {
 				return usageError("use --scheduled-at or --queue, not both")
 			}
@@ -208,6 +242,7 @@ func newCreatePostCommand(g *globals) *cobra.Command {
 	cmd.Flags().StringSliceVar(&mediaIDs, "media-ids", nil, "upload ids to attach")
 	cmd.Flags().StringVar(&scheduledAt, "scheduled-at", "", "RFC 3339 time to schedule, at least 5 minutes ahead")
 	cmd.Flags().StringVar(&queue, "queue", "", "queue name or id from list-queues: post in its next free slot")
+	cmd.Flags().StringArrayVar(&ownMedia, "platform-media", nil, "a platform's own media instead of --media-ids, as platform=upload_id,upload_id (https links work too); repeat for each platform, e.g. tiktok=... for 9:16 and instagram=... for 4:5. platform= alone sends that platform the text only")
 	cmd.Flags().StringVar(&idemKey, "idempotency-key", "", "a unique key for this post, e.g. a UUID: the same command with the same key within 24 hours makes no second post")
 	options.register(cmd)
 	_ = cmd.MarkFlagRequired("content")
