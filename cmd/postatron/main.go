@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -109,6 +111,7 @@ func newRootCommand(stdout, stderr io.Writer) (*cobra.Command, *globals) {
 		newDeleteQueueCommand(g),
 		newGetUsageCommand(g),
 		newGetAnalyticsCommand(g),
+		newUploadCommand(g),
 		newCreateUploadCommand(g),
 		newRenderSlidesCommand(g),
 		newGetUploadCommand(g),
@@ -981,6 +984,88 @@ func newDeleteQueueCommand(g *globals) *cobra.Command {
 	}
 }
 
+// newUploadCommand uploads files from this computer straight to Postatron and
+// prints their ids for create-post --media-id, with no browser and no person:
+// what an agent with a shell does with a photo or slide it has on disk.
+func newUploadCommand(g *globals) *cobra.Command {
+	return &cobra.Command{
+		Use:     "upload <file> [file...]",
+		Short:   "Upload photos or videos from this computer and print their upload ids",
+		Example: `  postatron upload slide-1.jpg slide-2.jpg`,
+		Args:    cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			uploads := make([]apiv1.Upload, 0, len(args))
+			for _, path := range args {
+				upload, err := uploadFile(cmd.Context(), g.ops(), path)
+				if err != nil {
+					return fmt.Errorf("%s: %w", path, err)
+				}
+				uploads = append(uploads, *upload)
+				if !g.asJSON {
+					fmt.Fprintf(g.out, "%s  %s\n", upload.ID, filepath.Base(path))
+				}
+			}
+			if g.asJSON {
+				return printJSON(g.out, uploads)
+			}
+			return nil
+		},
+	}
+}
+
+// putClient sends the file. No overall timeout: a large video on a slow line
+// takes as long as it takes, and the signed URL is what bounds it.
+var putClient = &http.Client{}
+
+func uploadFile(ctx context.Context, ops apiv1.Operations, path string) (*apiv1.Upload, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if info.IsDir() || info.Size() == 0 {
+		return nil, errors.New("not a file with anything in it")
+	}
+	upload, err := ops.CreateUpload(ctx, apiv1.CreateUploadRequest{
+		Purpose: filepath.Base(path), Filename: filepath.Base(path), Size: info.Size(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	if upload.PutURL == "" {
+		return nil, errors.New("this Postatron server does not take direct uploads yet; use create-upload for a link instead")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, upload.PutURL, file)
+	if err != nil {
+		return nil, err
+	}
+	req.ContentLength = info.Size()
+	for name, value := range upload.PutHeaders {
+		req.Header.Set(name, value)
+	}
+	resp, err := putClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("sending the file: %w", err)
+	}
+	io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+	resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return nil, fmt.Errorf("the upload was refused (HTTP %d)", resp.StatusCode)
+	}
+	checked, err := ops.GetUpload(ctx, upload.ID)
+	if err != nil {
+		return nil, err
+	}
+	if checked.Status != "READY" {
+		return nil, fmt.Errorf("the file arrived but is not ready: %s", checked.Hint)
+	}
+	return checked, nil
+}
+
 // newCreateUploadCommand opens an upload slot: a link a person opens while
 // signed in to Postatron to pick a file from their own device. It is how an
 // agent attaches a file it cannot put on the public internet itself.
@@ -1032,6 +1117,12 @@ func printUpload(w io.Writer, u apiv1.Upload) {
 	}
 	if u.UploadURL != "" {
 		fmt.Fprintf(w, "Link:    %s\n", u.UploadURL)
+	}
+	if u.PutURL != "" {
+		fmt.Fprintf(w, "PUT to:  %s\n", u.PutURL)
+		for _, name := range sortedKeys(u.PutHeaders) {
+			fmt.Fprintf(w, "  %s: %s\n", name, u.PutHeaders[name])
+		}
 	}
 	fmt.Fprintf(w, "Expires: %s\n", u.ExpiresAt)
 	if u.Hint != "" {
@@ -1493,3 +1584,12 @@ func exitCode(err error) int {
 }
 
 var _ = context.Background
+
+func sortedKeys(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}

@@ -118,6 +118,7 @@ postatron move-account <id> "Acme Ltd"
 postatron disconnect-account <id>
 postatron get-usage
 postatron get-analytics --range 7d
+postatron upload slide-1.jpg slide-2.jpg
 postatron create-upload --purpose "photo for Tuesday"
 postatron get-upload <id>
 postatron webhooks create --url https://example.com/webhooks/postatron --events post.failed,post.partial

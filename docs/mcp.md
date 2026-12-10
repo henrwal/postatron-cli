@@ -46,7 +46,7 @@ There are two ways to connect, with the same tools:
 | `send_message` | `POST /v1/inbox/messages` | `account_id`, `conversation_id`, `text` (all required), `recipient_id` |
 | `get_usage` | `GET /v1/usage` | none |
 | `get_analytics` | `GET /v1/analytics` | `range`, `platform`, `account_id`, `profile`, `source` |
-| `create_upload` | `POST /v1/media/uploads` | `purpose` |
+| `create_upload` | `POST /v1/media/uploads` | `purpose`, and `filename` with `size` for a direct upload |
 | `get_upload` | `GET /v1/media/uploads/{id}` | `upload_id` |
 | `render_slides` | `POST /v1/slides` | `slides` (required), `size`, `style`, `position`, `background`, `photos`, `brand` |
 

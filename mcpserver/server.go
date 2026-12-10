@@ -104,7 +104,9 @@ const (
 	descConnectAccount = "Get a link that connects one of the person's social accounts to Postatron, or signs one in again whose access has gone. Give them the connect_url: " +
 		"it opens Postatron and starts that platform's sign-in. Nothing changes until they finish there, so wait for them to say it is done, then call list_accounts. " +
 		"Use it when they ask to post somewhere that is not connected yet, and with account_id when an account says reconnect_required or a delivery failed with error_code reconnect."
-	descCreateUpload = "Get a link the person can use to attach a photo or video from their own device. Give them the upload_url, wait for them to say they have uploaded it, check with get_upload, then pass the id to create_post as media_ids. Use this whenever the file is not already on the public internet."
+	descCreateUpload = "Get somewhere to put a photo or video that is not already on the public internet. " +
+		"If the file is on a computer where you can run commands, pass filename and size (its exact length in bytes): the answer has put_url and put_headers, and one PUT of the file's bytes uploads it (curl -X PUT, an -H for each header, --data-binary @file, put_url); then call get_upload, which checks the file and answers READY. Do this for each file, rather than opening a browser. " +
+		"Otherwise give the person the upload_url, wait for them to say they have uploaded it, and check with get_upload. Either way, pass the id to create_post as media_ids."
 	descRenderSlides = "Draw slides for a slideshow, a TikTok photo post or an Instagram carousel: each slide is its words in large type on a photo or a plain colour, sized to fit. " +
 		"Write short slides with the person (a hook first, then one point a slide, a line or two each, at most 300 characters). " +
 		"For photos, use the person's own (image_url, or image_id from attach_file or create_upload) or find free stock photos: photos is a search for the whole slideshow, such as \"cosy morning coffee\", which finds a set that looks like one shoot, and a slide's photo is a search for that slide alone; a slide with its own background stays a plain colour, as suits a closing call to action. " +
@@ -420,7 +422,9 @@ type AnalyticsInput struct {
 
 // CreateUploadInput is the create_upload tool input.
 type CreateUploadInput struct {
-	Purpose string `json:"purpose,omitempty" jsonschema:"Optional note shown on the upload page, e.g. \"photo for your Tuesday post\", so they know what they are attaching."`
+	Purpose  string `json:"purpose,omitempty" jsonschema:"Optional note shown on the upload page, e.g. \"photo for your Tuesday post\", so they know what they are attaching."`
+	Filename string `json:"filename,omitempty" jsonschema:"For a direct upload, with size: the file's name, such as slide-1.jpg, whose extension decides its type."`
+	Size     int64  `json:"size,omitempty" jsonschema:"For a direct upload, with filename: the file's exact length in bytes."`
 }
 
 // RenderSlidesInput is the render_slides tool input.
@@ -721,7 +725,7 @@ func New(ops apiv1.Operations) *mcp.Server {
 
 	mcp.AddTool(server, describe(&mcp.Tool{Name: ToolCreateUpload, Description: descCreateUpload}),
 		func(ctx context.Context, _ *mcp.CallToolRequest, in CreateUploadInput) (*mcp.CallToolResult, *apiv1.Upload, error) {
-			out, err := ops.CreateUpload(ctx, apiv1.CreateUploadRequest{Purpose: in.Purpose})
+			out, err := ops.CreateUpload(ctx, apiv1.CreateUploadRequest{Purpose: in.Purpose, Filename: in.Filename, Size: in.Size})
 			if err != nil {
 				return handleError[*apiv1.Upload](err)
 			}

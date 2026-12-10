@@ -5,6 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -16,25 +19,27 @@ import (
 )
 
 type fakeOps struct {
-	updated      []apiv1.UpdatePostRequest
-	connects     []apiv1.ConnectAccountRequest
-	created      []apiv1.CreatePostRequest
-	listed       []apiv1.ListPostsQuery
-	deleted      []string
-	analysed     []apiv1.AnalyticsQuery
-	purposes     []string
-	slides       []apiv1.RenderSlidesRequest
-	bulkDeleted  []string
-	queueCreates []apiv1.CreateQueueRequest
-	queueUpdates []apiv1.UpdateQueueRequest
-	queueDeletes []string
-	retried      map[string][]string
-	eventQueries []apiv1.ListEventsQuery
-	profileNames []string
-	renames      map[string]string
-	profileDrops []string
-	sessions     []apiv1.CreateConnectSessionRequest
-	sessionGets  []string
+	putURL         string
+	directRequests []apiv1.CreateUploadRequest
+	updated        []apiv1.UpdatePostRequest
+	connects       []apiv1.ConnectAccountRequest
+	created        []apiv1.CreatePostRequest
+	listed         []apiv1.ListPostsQuery
+	deleted        []string
+	analysed       []apiv1.AnalyticsQuery
+	purposes       []string
+	slides         []apiv1.RenderSlidesRequest
+	bulkDeleted    []string
+	queueCreates   []apiv1.CreateQueueRequest
+	queueUpdates   []apiv1.UpdateQueueRequest
+	queueDeletes   []string
+	retried        map[string][]string
+	eventQueries   []apiv1.ListEventsQuery
+	profileNames   []string
+	renames        map[string]string
+	profileDrops   []string
+	sessions       []apiv1.CreateConnectSessionRequest
+	sessionGets    []string
 
 	automations     []apiv1.CreateAutomationRequest
 	automationEdits []apiv1.UpdateAutomationRequest
@@ -192,7 +197,13 @@ func (f *fakeOps) RenderSlides(_ context.Context, req apiv1.RenderSlidesRequest)
 
 func (f *fakeOps) CreateUpload(_ context.Context, req apiv1.CreateUploadRequest) (*apiv1.Upload, error) {
 	f.purposes = append(f.purposes, req.Purpose)
-	return &apiv1.Upload{ID: "u1", Status: "PENDING", UploadURL: "https://postatron.com/dashboard/upload?u=u1", ExpiresAt: "2026-10-07T09:00:00Z"}, nil
+	up := &apiv1.Upload{ID: "u1", Status: "PENDING", UploadURL: "https://postatron.com/dashboard/upload?u=u1", ExpiresAt: "2026-10-07T09:00:00Z"}
+	if req.Filename != "" && f.putURL != "" {
+		f.directRequests = append(f.directRequests, req)
+		up.PutURL = f.putURL
+		up.PutHeaders = map[string]string{"Content-Type": "image/jpeg", "If-None-Match": "*"}
+	}
+	return up, nil
 }
 
 func (f *fakeOps) GetUpload(_ context.Context, id string) (*apiv1.Upload, error) {
@@ -265,7 +276,7 @@ func TestCommands(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []string{
 		"create-post", "list-posts", "get-post", "delete-post", "list-accounts", "list-profiles", "list-queues", "get-usage", "get-analytics",
-		"create-upload", "get-upload", "render-slides", "update-post", "connect-account",
+		"upload", "create-upload", "get-upload", "render-slides", "update-post", "connect-account",
 		"delete-posts", "create-queue", "update-queue", "delete-queue", "retry-post", "list-events", "webhooks",
 		"create-profile", "rename-profile", "delete-profile", "create-connect-session", "get-connect-session",
 		"list-automations", "create-automation", "update-automation", "delete-automation",
@@ -593,6 +604,42 @@ func TestUploadCommands(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "Upload u1  [READY]")
 	assert.Contains(t, out, "shoe.jpg")
+}
+
+// upload sends each file to the signed address with exactly the headers the
+// server named, then confirms it, and prints the ids for create-post.
+func TestUploadSendsFilesStraightToTheSignedAddress(t *testing.T) {
+	var got []byte
+	var headers http.Header
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodPut, r.Method)
+		headers = r.Header.Clone()
+		got, _ = io.ReadAll(r.Body)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer target.Close()
+
+	path := filepath.Join(t.TempDir(), "slide-1.jpg")
+	require.NoError(t, os.WriteFile(path, []byte("\xff\xd8\xff fake jpeg"), 0o600))
+
+	ops := &fakeOps{putURL: target.URL + "/put"}
+	out, err := run(t, ops, "upload", path)
+	require.NoError(t, err)
+	assert.Equal(t, "\xff\xd8\xff fake jpeg", string(got))
+	assert.Equal(t, "image/jpeg", headers.Get("Content-Type"))
+	assert.Equal(t, "*", headers.Get("If-None-Match"))
+	require.Len(t, ops.directRequests, 1)
+	assert.Equal(t, "slide-1.jpg", ops.directRequests[0].Filename)
+	assert.Equal(t, int64(len(got)), ops.directRequests[0].Size)
+	assert.Contains(t, out, "u1  slide-1.jpg")
+}
+
+func TestUploadSaysWhenTheServerCannotTakeDirectUploads(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.jpg")
+	require.NoError(t, os.WriteFile(path, []byte("x"), 0o600))
+	_, err := run(t, &fakeOps{}, "upload", path)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "create-upload")
 }
 
 func TestRenderSlides(t *testing.T) {

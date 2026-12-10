@@ -931,6 +931,11 @@ type AnalyticsAccount struct {
 type CreateUploadRequest struct {
 	// Purpose is shown to the person on the upload page, e.g. "the launch video".
 	Purpose string `json:"purpose,omitempty"`
+	// Filename and Size, given together, ask for a direct upload: the answer
+	// carries PutURL and PutHeaders, for a caller that holds the file itself
+	// (an agent that can run commands) to PUT it without a person.
+	Filename string `json:"filename,omitempty"`
+	Size     int64  `json:"size,omitempty"`
 }
 
 // Upload is a slot a person drops a file into from the dashboard, for an
@@ -940,9 +945,14 @@ type Upload struct {
 	ID        string `json:"id"`
 	Status    string `json:"status"`
 	UploadURL string `json:"upload_url,omitempty"`
-	Filename  string `json:"filename,omitempty"`
-	ExpiresAt string `json:"expires_at"`
-	Hint      string `json:"hint,omitempty"`
+	// PutURL and PutHeaders, for a direct upload, take one PUT of the file's
+	// bytes with exactly these headers; then GetUpload checks it and answers
+	// READY. The URL writes once and stops working when the upload expires.
+	PutURL     string            `json:"put_url,omitempty"`
+	PutHeaders map[string]string `json:"put_headers,omitempty"`
+	Filename   string            `json:"filename,omitempty"`
+	ExpiresAt  string            `json:"expires_at"`
+	Hint       string            `json:"hint,omitempty"`
 	// Media is the file on the media CDN, once it has arrived.
 	Media *PostMedia `json:"media,omitempty"`
 }

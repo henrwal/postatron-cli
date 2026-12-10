@@ -8636,6 +8636,16 @@
           "purpose": {
             "type": "string",
             "description": "Shown to the person on the upload page, such as \"the launch video\". Cut to 140 characters."
+          },
+          "filename": {
+            "type": "string",
+            "description": "With `size`, asks for a direct upload: the file's name, whose extension decides its type (JPEG, PNG, GIF, WebP, HEIC, MP4, MOV, M4V, 3GP or WebM)."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "With `filename`, the file's exact length in bytes, which the signed upload enforces. Up to 5 GiB."
           }
         }
       },
@@ -8659,6 +8669,18 @@
             "type": "string",
             "description": "The link the person opens, signed in to Postatron, to choose the file. It carries no credential. Left out once the file has arrived.",
             "format": "uri"
+          },
+          "put_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "For a direct upload: send one PUT of the file's bytes here with `put_headers`, then call get_upload, which checks the file and answers `READY`. It writes once and works for 30 minutes."
+          },
+          "put_headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The headers the PUT must send, exactly, for a direct upload."
           },
           "filename": {
             "type": "string",

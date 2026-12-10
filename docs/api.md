@@ -1067,9 +1067,30 @@ Response `201 Created`:
 
 The link carries no credential; someone who intercepts it gets a sign-in page.
 
+**Direct upload.** A caller that holds the file itself (a script, or an agent that can run commands) sends its `filename` and exact `size` in bytes as well, and gets a `put_url` and `put_headers` beside the link:
+
+```json
+{ "filename": "slide-1.jpg", "size": 284113 }
+```
+
+```json
+{ "id": "u_...", "status": "PENDING", "upload_url": "https://postatron.com/dashboard/upload?u=u_...",
+  "put_url": "https://postatron-post-media.s3.us-east-1.amazonaws.com/uploads/...", "put_headers": { "Content-Type": "image/jpeg", "Cache-Control": "...", "If-None-Match": "*" },
+  "expires_at": "2026-10-07T08:00:00Z" }
+```
+
+Send the file's bytes in one `PUT` to `put_url` with exactly those headers, then call `GET /v1/media/uploads/{id}`, which checks the file is all there and is the image or video its name says, and answers `READY`:
+
+```bash
+curl -X PUT -H "Content-Type: image/jpeg" -H "Cache-Control: ..." -H "If-None-Match: *" --data-binary @slide-1.jpg "$PUT_URL"
+```
+
+The address writes once, only a file of that size and type, and stops working after 30 minutes. The extension decides the type: JPEG, PNG, GIF, WebP, HEIC, MP4, MOV, M4V, 3GP or WebM, up to 5 GiB.
+The CLI does all of it in one command: `postatron upload slide-1.jpg slide-2.jpg`.
+
 ### GET /v1/media/uploads/{id}
 
-`status` is `PENDING` until the file arrives and `READY` afterwards.
+`status` is `PENDING` until the file arrives and `READY` afterwards; for a direct upload, this is the call that checks the file and makes it ready.
 A ready upload carries the file as `media` (`{type, url}` on Postatron's media CDN).
 Pass a ready id to `POST /v1/posts` in `media_ids`.
 

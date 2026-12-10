@@ -62,6 +62,7 @@ Create keys at `https://postatron.com/dashboard/api`.
 | `postatron send-message <conversation-id>` | `POST /v1/inbox/messages` |
 | `postatron get-usage` | `GET /v1/usage` |
 | `postatron get-analytics` | `GET /v1/analytics` |
+| `postatron upload <file>...` | `POST /v1/media/uploads` with `filename` and `size`, a `PUT`, then `GET /v1/media/uploads/{id}` |
 | `postatron create-upload` | `POST /v1/media/uploads` |
 | `postatron get-upload <id>` | `GET /v1/media/uploads/{id}` |
 | `postatron render-slides` | `POST /v1/slides` |
@@ -385,6 +386,15 @@ Flags: `--range` (`7d`, `30d`, `90d` or `365d`), `--platform`, `--account-id`, `
 X is not included, because X bills per read, and nor is Pinterest.
 YouTube's numbers are in the per-platform totals, but YouTube's policies keep them out of engagement rates and top posts.
 Each account is read at most once an hour; the report says when it was last read and will be next.
+
+### upload
+
+```bash
+postatron upload slide-1.jpg slide-2.jpg
+```
+
+Uploads photos or videos from this computer straight to Postatron and prints each one's upload id, ready for `create-post --media-ids`.
+No browser or link is involved, so it is the way for a script, or an agent with a shell, to post a file it has on disk.
 
 ### create-upload, get-upload
 
