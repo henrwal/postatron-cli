@@ -163,6 +163,14 @@ Claude Desktop, in `claude_desktop_config.json`:
 
 Details in [docs/mcp.md](docs/mcp.md).
 
+### On Glama
+
+[![postatron-cli MCP server](https://glama.ai/mcp/servers/henrwal/postatron-cli/badges/score.svg)](https://glama.ai/mcp/servers/henrwal/postatron-cli)
+[![Postatron MCP connector](https://glama.ai/mcp/connectors/com.postatron/postatron/badges/score.svg)](https://glama.ai/mcp/connectors/com.postatron/postatron)
+
+Glama lists both servers: [the local one](https://glama.ai/mcp/servers/henrwal/postatron-cli) and [the hosted connector](https://glama.ai/mcp/connectors/com.postatron/postatron).
+There you can browse their tools, check their quality scores and try them in the [MCP Inspector](https://glama.ai/mcp/inspector) before installing anything.
+
 ## OpenAPI
 
 The REST API is described in OpenAPI 3.1 at [api.postatron.com/v1/openapi.json](https://api.postatron.com/v1/openapi.json), webhooks included, and fetching it needs no key.
